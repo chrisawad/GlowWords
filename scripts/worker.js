@@ -21,6 +21,17 @@ self.addEventListener('activate', event => {
   })());
 });
 
+async function cachedOrNetwork(key, request) {
+  try {
+    const cache = await caches.open(cacheName);
+    const response = await cache.match(key);
+    if (response) return response;
+  } catch {
+    // A browser can revoke storage access while the worker still controls this page.
+  }
+  return fetch(request);
+}
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -33,7 +44,5 @@ self.addEventListener('fetch', event => {
     if (entry.href !== shell && entry.href !== new URL('index.html', scope).href) return;
     key = shell;
   }
-  if (urls.has(key)) {
-    event.respondWith(caches.open(cacheName).then(async cache => (await cache.match(key)) ?? fetch(request)));
-  }
+  if (urls.has(key)) event.respondWith(cachedOrNetwork(key, request));
 });

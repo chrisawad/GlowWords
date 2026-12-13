@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 
-export default function Modal({ titleId, className = '', onShow, onDismiss, children }: {
+export default function Modal({ titleId, descriptionId, className = '', onShow, onDismiss, children }: {
   titleId: string;
+  descriptionId?: string;
   className?: string;
   onShow?: () => void;
   onDismiss: () => void;
@@ -16,7 +17,7 @@ export default function Modal({ titleId, className = '', onShow, onDismiss, chil
     return () => dialog.close();
   }, [onShow]);
 
-  return <dialog ref={ref} aria-labelledby={titleId} className={`game-dialog ${className}`}
+  return <dialog ref={ref} aria-labelledby={titleId} aria-describedby={descriptionId} className={`game-dialog ${className}`}
     onClose={event => { if (!event.currentTarget.open) onDismiss(); }}>
     {children}
   </dialog>;

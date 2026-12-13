@@ -13,6 +13,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
   build:
     runs-on: ubuntu-latest
 
@@ -47,7 +50,7 @@ jobs:
           path: dist/client
 
   deploy:
-    needs: build
+    needs: [verify, build]
     runs-on: ubuntu-latest
 
     permissions:

@@ -1,17 +1,10 @@
-.practice-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: grid;
-  place-items: center;
-  padding: 18px;
+dialog.practice-card::backdrop {
   background: rgba(35, 27, 76, .58);
   backdrop-filter: blur(12px);
 }
 
-.practice-card {
-  position: relative;
-  width: min(560px, 100%);
+dialog.practice-card {
+  width: min(560px, calc(100% - 36px));
   max-height: calc(100svh - 36px);
   padding: 31px clamp(20px, 5vw, 43px) 27px;
   overflow: auto;
@@ -74,7 +67,7 @@
   text-transform: uppercase;
 }
 
-.practice-card h2 {
+dialog.practice-card h2 {
   margin: 5px 0 18px;
   font: 700 clamp(25px, 6vw, 34px)/1.05 'Fredoka';
 }
@@ -111,14 +104,13 @@
 
 .practice-letters button:hover,
 .practice-letters button:focus-visible {
-  outline: none;
   transform: translateY(-4px) rotate(-2deg);
   box-shadow: 0 9px 16px rgba(86, 67, 150, .15);
 }
 
 .practice-letters button:active { transform: translateY(1px); border-bottom-width: 2px; }
 
-.practice-message {
+.practice-card .practice-message {
   min-height: 40px;
   margin: 0 auto 17px;
   color: var(--ink);
@@ -127,12 +119,12 @@
   line-height: 1.5;
 }
 
-.practice-message-preparing,
-.practice-message-listening,
-.practice-message-recording { color: #7857e8; font-weight: 800; }
-.practice-message-listening { color: #168764; font-size: 17px; }
-.practice-message-retry { color: #d56a38; font-weight: 700; }
-.practice-message-unavailable { color: #766d83; }
+.practice-card .practice-message-preparing,
+.practice-card .practice-message-listening,
+.practice-card .practice-message-recording { color: #7857e8; font-weight: 800; }
+.practice-card .practice-message-listening { color: #168764; font-size: 17px; }
+.practice-card .practice-message-retry { color: #d56a38; font-weight: 700; }
+.practice-card .practice-message-unavailable { color: #766d83; }
 
 .practice-review {
   display: grid;
@@ -224,7 +216,7 @@
   cursor: pointer;
 }
 
-.practice-success {
+dialog.practice-card.practice-success {
   overflow: hidden;
   background:
     radial-gradient(circle at 50% 34%, rgba(255, 224, 98, .28), transparent 31%),
@@ -247,7 +239,7 @@
   filter: drop-shadow(3px 4px 0 rgba(255, 184, 0, .24));
 }
 
-.practice-success p { position: relative; z-index: 2; margin: 0; color: #77708c; }
+dialog.practice-success p { position: relative; z-index: 2; margin: 0; color: #77708c; }
 .practice-bonus {
   position: relative;
   z-index: 2;
@@ -301,10 +293,10 @@
 }
 
 @media (max-width: 520px) {
-  .practice-card { padding: 26px 16px 22px; border-radius: 28px 28px 28px 9px; }
+  dialog.practice-card { padding: 26px 16px 22px; border-radius: 28px 28px 28px 9px; }
   .practice-actions { grid-template-columns: 1fr; }
   .practice-actions > button { min-height: 61px; }
-  .practice-message { padding-inline: 6px; font-size: 15px; line-height: 1.55; }
+  .practice-card .practice-message { padding-inline: 6px; font-size: 15px; line-height: 1.55; }
   .practice-review { grid-template-columns: 1fr; }
 }
 
@@ -313,14 +305,19 @@
 }
 
 @media (orientation: landscape) and (max-height: 580px) {
-  .practice-backdrop { padding: max(7px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
-  .practice-card { width: min(670px, 100%); max-height: 100%; min-height: 0; padding: 14px 20px 10px; border-radius: 21px; overscroll-behavior: contain; }
+  dialog.practice-card {
+    width: min(670px, calc(100% - max(14px, env(safe-area-inset-left)) - max(14px, env(safe-area-inset-right))));
+    max-height: calc(100dvh - max(7px, env(safe-area-inset-top)) - max(7px, env(safe-area-inset-bottom)));
+    min-height: 0;
+    padding: 14px 20px 10px;
+    border-radius: 21px;
+  }
   .practice-mascot { display: none; }
   .practice-close { top: 7px; right: 8px; }
-  .practice-card h2 { margin: 3px 30px 9px; font-size: 23px; }
+  dialog.practice-card h2 { margin: 3px 30px 9px; font-size: 23px; }
   .practice-letters { gap: 4px; margin-bottom: 8px; }
   .practice-letters button { width: 34px; font-size: 19px; border-radius: 10px; }
-  .practice-message { min-height: 0; margin-bottom: 8px; font-size: 14px; line-height: 1.3; }
+  .practice-card .practice-message { min-height: 0; margin-bottom: 8px; font-size: 14px; line-height: 1.3; }
   .practice-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .practice-actions > button { min-height: 46px; padding: 5px 10px; }
   .practice-return { margin-top: 5px; }

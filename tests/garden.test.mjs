@@ -15,7 +15,7 @@ before(async () => {
     if (await fetch(base).then(r => r.ok).catch(() => false)) break;
     await delay(100);
   }
-  browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-fake-device-for-media-stream'] });
+  browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--use-fake-device-for-media-stream'] });
 });
 after(async () => { await browser?.close(); server?.kill(); });
 
@@ -34,9 +34,9 @@ async function openPuzzle(t, { url = base, dismissInstallOffer = true, beforeVis
   return { page, context };
 }
 
-async function solve(page, wordCount) {
+async function wordMoves(page) {
   await page.getByRole('grid').scrollIntoViewIfNeeded();
-  const moves = await page.evaluate(() => {
+  return page.evaluate(() => {
     const cells = [...document.querySelectorAll('[data-cell]')];
     const size = Math.sqrt(cells.length);
     const center = cell => {
@@ -61,6 +61,10 @@ async function solve(page, wordCount) {
       throw Error('Word missing from board: ' + word);
     });
   });
+}
+
+async function solve(page, wordCount) {
+  const moves = await wordMoves(page);
   for (const [start, end] of moves.slice(0, wordCount)) {
     await page.mouse.move(...start);
     await page.mouse.down();
@@ -170,23 +174,40 @@ test('sharing without a system sheet supports clipboard and manual copying', asy
   assert.ok(await share.evaluate(button => button === document.activeElement));
 });
 
-test('finding every word plays the shared celebration once and replay clears the trail', async t => {
-  const { page } = await openPuzzle(t);
+test('the celebration waits for the final word, spelling and repetition, then plays once', async t => {
+  const { page } = await openPuzzle(t, { mockClock: true });
   await page.evaluate(() => {
     window.voices = 0;
+    window.trumpets = 0;
     window.spoken = [];
-    speechSynthesis.speak = utterance => window.spoken.push(utterance.text);
+    Object.defineProperty(speechSynthesis, 'speaking', { value: true });
+    speechSynthesis.speak = utterance => window.spoken.push(utterance);
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) { window.voices++; return start.apply(this, args); };
+    const tone = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) { window.trumpets++; return tone.apply(this, args); };
   });
   const words = await page.locator('.word-chips button').allTextContents();
   await solve(page);
-  await page.getByRole('dialog', { name: 'You found every spark!' }).waitFor();
-  await page.waitForFunction(() => window.voices === 1);
   const expectedSpeech = words.flatMap(word => [word.toLowerCase(), ...word, word.toLowerCase()]);
   await page.waitForFunction(length => window.spoken.length === length, expectedSpeech.length);
-  assert.deepEqual(await page.evaluate(() => window.spoken), expectedSpeech);
+  assert.deepEqual(await page.evaluate(() => window.spoken.map(part => part.text)), expectedSpeech);
   assert.equal(await page.locator('.found-word').count(), 8);
+  const time = await page.locator('.timer').innerText();
+  await page.evaluate(() => {
+    for (const part of window.spoken.slice(0, -1)) part.dispatchEvent(new Event('end'));
+    window.spoken.at(-1).dispatchEvent(new Event('start'));
+  });
+  await page.clock.runFor(11000);
+  assert.equal(await page.locator('.timer').innerText(), time);
+  assert.equal(await page.locator('.result-dialog, .win-confetti').count(), 0);
+  assert.deepEqual(await page.evaluate(() => [window.voices, window.trumpets]), [0, 0]);
+  await page.evaluate(() => {
+    window.spoken.at(-1).dispatchEvent(new Event('end'));
+    window.spoken.at(-1).dispatchEvent(new Event('error'));
+  });
+  await page.getByRole('dialog', { name: 'You found every spark!' }).waitFor();
+  await page.waitForFunction(() => window.voices === 1 && window.trumpets > 0);
   assert.equal(await page.locator('.win-confetti').count(), 1);
   await page.getByRole('button', { name: 'Play another puzzle' }).click();
   await page.getByRole('gridcell').first().waitFor();
@@ -194,17 +215,54 @@ test('finding every word plays the shared celebration once and replay clears the
   assert.equal(await page.locator('dialog').count(), 0);
 });
 
+test('muting during the last word reveals the win immediately and ignores late speech events', async t => {
+  const { page } = await openPuzzle(t, { mockClock: true });
+  await page.evaluate(() => {
+    speechSynthesis.speak = part => { window.lastPart = part; };
+    window.winSounds = 0;
+    AudioBufferSourceNode.prototype.start = OscillatorNode.prototype.start = () => { window.winSounds++; };
+  });
+  await solve(page);
+  await page.waitForFunction(() => typeof window.lastPart?.onend === 'function');
+  assert.equal(await page.locator('.result-dialog').count(), 0);
+  await page.getByRole('button', { name: 'Turn sound off' }).click();
+  await page.locator('.result-dialog:modal').waitFor({ timeout: 3000 });
+  await page.evaluate(() => window.lastPart.dispatchEvent(new Event('end')));
+  await page.clock.runFor(11000);
+  assert.equal(await page.evaluate(() => window.winSounds), 0);
+  assert.equal(await page.locator('.win-confetti').count(), 1);
+});
+
+test('unavailable or failed speech never blocks the win', async t => {
+  for (const mode of ['missing', 'error', 'silent']) {
+    const { page } = await openPuzzle(t, { mockClock: true });
+    await page.evaluate(mode => {
+      if (mode === 'missing') Object.defineProperty(window, 'speechSynthesis', { value: undefined });
+      else speechSynthesis.speak = part => {
+        if (mode === 'error') part.dispatchEvent(new Event('error'));
+      };
+    }, mode);
+    await solve(page);
+    if (mode === 'silent') await page.clock.runFor(11000);
+    await page.locator('.result-dialog:modal').waitFor({ timeout: 3000 });
+    await page.close();
+  }
+});
+
 test('small-screen win respects mute and reduced motion', async t => {
   const { page } = await openPuzzle(t, { viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
   await page.getByRole('button', { name: 'Turn sound off' }).click();
   await page.evaluate(() => {
     window.contexts = 0;
+    window.speechCount = 0;
+    speechSynthesis.speak = () => { window.speechCount++; };
     const Audio = window.AudioContext;
     window.AudioContext = class extends Audio { constructor(...args) { super(...args); window.contexts++; } };
   });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await solve(page);
-  await page.getByRole('dialog', { name: 'You found every spark!' }).waitFor();
+  await page.getByRole('dialog', { name: 'You found every spark!' }).waitFor({ timeout: 3000 });
+  assert.equal(await page.evaluate(() => window.speechCount), 0);
   assert.equal(await page.evaluate(() => window.contexts), 0);
   assert.equal(await page.locator('.win-confetti').evaluate(canvas => canvas.width), 300);
   await page.keyboard.press('Escape');
@@ -771,7 +829,7 @@ test('Pages-scoped manifest, artwork, fonts, sound and puzzle load offline', asy
 });
 
 test('Chromium installs the Pages app in a fresh regular profile', async t => {
-  const context = await chromium.launchPersistentContext('', { executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const context = await chromium.launchPersistentContext('', { executablePath: '/usr/bin/chromium', args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
   t.after(() => context.close());
   const page = await context.newPage();
   await page.goto(base);
@@ -799,4 +857,104 @@ test('Chromium installs the Pages app in a fresh regular profile', async t => {
   await returningTab.getByRole('gridcell').first().waitFor();
   await returningTab.getByRole('button', { name: 'Settings', exact: true }).click();
   await returningTab.getByRole('dialog', { name: 'Puzzle settings' }).waitFor();
+});
+
+test('short pauses preserve accumulated play time and practice restores keyboard focus', async t => {
+  const { page } = await openPuzzle(t, { mockClock: true });
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  const close = page.getByRole('button', { name: 'Close settings' });
+  const time = async () => {
+    const [minutes, seconds] = (await page.locator('.timer strong').innerText()).split(':').map(Number);
+    return minutes * 60 + seconds;
+  };
+  const before = await time();
+  for (let i = 0; i < 4; i++) {
+    await page.clock.runFor(900);
+    await settings.click();
+    await page.clock.runFor(2000);
+    await close.click();
+  }
+  const used = before - await time();
+  assert.ok(used === 3 || used === 4, '3.6 seconds of play must survive four pauses');
+  const word = page.locator('.word-chips button').first();
+  await word.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.practice-card:modal').waitFor();
+  assert.ok(await page.evaluate(() => document.activeElement.closest('.practice-card') !== null));
+  await page.keyboard.press('Escape');
+  await page.locator('.practice-card').waitFor({ state: 'detached' });
+  assert.ok(await word.evaluate(element => document.activeElement === element));
+});
+
+test('an 8 by 8 master puzzle has 14 playable words after saving and reloading', async t => {
+  const { page } = await openPuzzle(t);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.locator('#reading-level').selectOption('13+');
+  await page.locator('#grid-size').selectOption('8');
+  await page.getByRole('button', { name: 'Start new puzzle' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-cell]').length === 64);
+  assert.equal(await page.locator('.word-chips button').count(), 14);
+  await page.reload();
+  await page.getByRole('button', { name: 'Not now' }).click();
+  assert.equal(await page.getByRole('gridcell').count(), 64);
+  assert.equal((await wordMoves(page)).length, 14);
+});
+
+test('puzzle links open the same board across profiles and leave saved settings and the URL intact', async t => {
+  const url = base + '?room=ABC#puzzle=garden&from=games-dashboard';
+  const { page } = await openPuzzle(t, { url });
+  const { page: other } = await openPuzzle(t, {
+    url, beforeVisit: () => localStorage.setItem('glowwords.challenge.v1', JSON.stringify({
+      ageGroup: '13+', duration: 60, gridSize: 16, wordCount: 14,
+    })),
+  });
+  assert.equal(await page.locator('.letter-board').textContent(), await other.locator('.letter-board').textContent());
+  assert.deepEqual(await page.locator('.word-chips button').allTextContents(), await other.locator('.word-chips button').allTextContents());
+  assert.equal(other.url(), url);
+  assert.equal(await other.evaluate(() => JSON.parse(localStorage.getItem('glowwords.challenge.v1')).gridSize), 16);
+});
+
+test('a single grid tab stop supports arrow movement, Escape and word selection', async t => {
+  const { page } = await openPuzzle(t, { url: base + '#puzzle=keyboard' });
+  const grid = page.getByRole('grid');
+  const tabbable = grid.locator('[role=gridcell][tabindex="0"]');
+  assert.equal(await tabbable.count(), 1);
+  assert.equal(await grid.getByRole('row').count(), 10);
+  await tabbable.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  assert.equal(await grid.locator('[aria-selected="true"]').count(), 0);
+  const [[start, end]] = await wordMoves(page);
+  const address = point => page.evaluate(([x, y]) => {
+    const { row, col } = document.elementFromPoint(x, y).closest('[data-cell]').dataset;
+    return [Number(row), Number(col)];
+  }, point);
+  async function moveTo(point) {
+    const [row, col] = await address(point);
+    const [r, c] = await tabbable.evaluate(cell => [Number(cell.dataset.row), Number(cell.dataset.col)]);
+    for (let i = 0; i < Math.abs(row - r); i++) await page.keyboard.press(row > r ? 'ArrowDown' : 'ArrowUp');
+    for (let i = 0; i < Math.abs(col - c); i++) await page.keyboard.press(col > c ? 'ArrowRight' : 'ArrowLeft');
+  }
+  await moveTo(start);
+  await page.keyboard.press('Space');
+  await moveTo(end);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.found-word').count(), 1);
+  assert.equal(await tabbable.count(), 1);
+});
+
+test('the board accepts two taps and the final pointer release without a matching move event', async t => {
+  const { page } = await openPuzzle(t, { hasTouch: true, url: base + '#puzzle=release' });
+  const [[first, last], [start, end]] = await wordMoves(page);
+  await page.touchscreen.tap(...first);
+  await page.touchscreen.tap(...last);
+  assert.equal(await page.locator('.found-word').count(), 1);
+
+  const client = await page.context().newCDPSession(page);
+  await page.mouse.move(...start);
+  await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: start[0], y: start[1], button: 'left', buttons: 1, clickCount: 1 });
+  await client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: end[0], y: end[1], button: 'left', buttons: 0, clickCount: 1 });
+  assert.equal(await page.locator('.found-word').count(), 2);
 });

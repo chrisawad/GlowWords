@@ -16,7 +16,11 @@ env:
 
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
   build:
+    needs: verify
 
     runs-on: ubuntu-latest
     permissions:

@@ -2,49 +2,7 @@ import { useState } from 'react';
 import type { BoardSide, GameSettings } from './types';
 import Icon from './Icon';
 import Modal from './Modal';
-
-const levels = [
-  { ageGroup: '5-6', label: 'Early reader', duration: 180, wordCount: 6, gridSize: 8 },
-  { ageGroup: '7-8', label: 'Word explorer', duration: 180, wordCount: 8, gridSize: 10 },
-  { ageGroup: '9-10', label: 'Puzzle pro', duration: 240, wordCount: 10, gridSize: 12 },
-  { ageGroup: '11-12', label: 'Brain booster', duration: 300, wordCount: 12, gridSize: 14 },
-  { ageGroup: '13+', label: 'Word master', duration: 360, wordCount: 14, gridSize: 16 },
-] as const;
-const durations = [60, 120, 180, 240, 300, 360];
-const counts = [6, 8, 10, 12, 14];
-const sizes = [8, 10, 12, 14, 16];
-const settingsKey = 'glowwords.challenge.v1';
-const mutedKey = 'glowwords.muted';
-const boardSideKey = 'glowwords.landscapeBoardSide';
-
-export function readSettings(): GameSettings {
-  try {
-    const value = JSON.parse(localStorage.getItem(settingsKey) ?? 'null');
-    if (value && levels.some(level => level.ageGroup === value.ageGroup) && durations.includes(value.duration)
-      && counts.includes(value.wordCount) && sizes.includes(value.gridSize)) return value;
-  } catch { /* Use defaults if local storage is unavailable. */ }
-  return levels[1];
-}
-
-export function readMuted() {
-  try { return localStorage.getItem(mutedKey) === 'true'; } catch { return false; }
-}
-
-export function readBoardSide(): BoardSide {
-  try { return localStorage.getItem(boardSideKey) === 'left' ? 'left' : 'right'; } catch { return 'right'; }
-}
-
-export function saveBoardSide(side: BoardSide) {
-  try { localStorage.setItem(boardSideKey, side); } catch { /* Session settings still work. */ }
-}
-
-export function saveSettings(settings: GameSettings) {
-  try { localStorage.setItem(settingsKey, JSON.stringify(settings)); } catch { /* Session settings still work. */ }
-}
-
-export function saveMuted(muted: boolean) {
-  try { localStorage.setItem(mutedKey, String(muted)); } catch { /* Session settings still work. */ }
-}
+import { counts, durations, isChallenge, levels, sizes } from './game/challenge';
 
 export default function SettingsDialog({ current, boardSide, onBoardSideChange, onStart, onDismiss }: {
   boardSide: BoardSide; onBoardSideChange: (side: BoardSide) => void;
@@ -63,7 +21,7 @@ export default function SettingsDialog({ current, boardSide, onBoardSideChange, 
       </select>
     </div>
     <p>Choose a challenge for your next word search.</p>
-    <form onSubmit={event => { event.preventDefault(); onStart(draft); }}>
+    <form onSubmit={event => { event.preventDefault(); if (isChallenge(draft)) onStart(draft); }}>
       <div className="setting-field">
         <label htmlFor="reading-level">Reading level</label>
         <select id="reading-level" value={draft.ageGroup} onChange={event => setDraft(levels.find(level => level.ageGroup === event.target.value)!)}>
@@ -84,7 +42,7 @@ export default function SettingsDialog({ current, boardSide, onBoardSideChange, 
           <select id="grid-size" value={draft.gridSize} onChange={e => setDraft({ ...draft, gridSize: +e.target.value })}>{sizes.map(n => <option key={n} value={n}>{n} × {n}</option>)}</select>
         </div>
       </div>
-      <button className="primary-button">Start new puzzle <Icon name="arrow" /></button>
+      <button className="primary-button" disabled={!isChallenge(draft)}>Start new puzzle <Icon name="arrow" /></button>
     </form>
     <button type="button" className="quiet-button" onClick={onDismiss}>Back to current puzzle</button>
   </Modal>;

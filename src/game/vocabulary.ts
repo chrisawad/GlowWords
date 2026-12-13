@@ -1,4 +1,5 @@
-import type { AgeGroup, GameSettings, WordEntry } from './types';
+import { normalizeWord } from './rules.ts';
+import type { AgeGroup, GameSettings, WordEntry } from '../types';
 
 function entry(word: string, ...acceptedTranscriptions: string[]): WordEntry {
   return { word, acceptedTranscriptions: [word, ...acceptedTranscriptions] };
@@ -38,6 +39,8 @@ export const WORD_BANKS: Record<AgeGroup, WordEntry[]> = {
     entry('MAGNETIC'), entry('POLLINATE'), entry('SYMMETRY', 'SYMMETRIES'), entry('TRIANGLE', 'TRIANGLES'), entry('VOLUNTEER', 'VOLUNTEERS'),
   ],
   '13+': [
+    entry('ANALOGY', 'ANALOGIES'), entry('CATALYST', 'CATALYSTS'), entry('DILEMMA', 'DILEMMAS'), entry('EQUATION', 'EQUATIONS'),
+    entry('FUSION'), entry('INERTIA'), entry('LOGIC'), entry('PARADOX', 'PARADOXES'), entry('QUANTUM'), entry('THEOREM', 'THEOREMS'),
     entry('ALGORITHM', 'ALGORITHMS'), entry('BIODIVERSITY', 'BIODIVERSITIES'), entry('CHRONOLOGY', 'CHRONOLOGIES'), entry('DEMOCRACY', 'DEMOCRACIES'), entry('ENTREPRENEUR', 'ENTREPRENEURS'),
     entry('FASCINATING'), entry('GRAVITATION', 'GRAVITATIONS'), entry('HYPOTHESIS', 'HYPOTHESES'), entry('IMAGINATION', 'IMAGINATIONS'), entry('JOURNALISM'),
     entry('KALEIDOSCOPE', 'KALEIDOSCOPES'), entry('LITERATURE', 'LITERATURES'), entry('METAMORPHOSIS', 'METAMORPHOSES'), entry('NEUROSCIENCE', 'NEUROSCIENCES'), entry('OPPORTUNITY', 'OPPORTUNITIES'),
@@ -49,17 +52,38 @@ export const WORD_BANKS: Record<AgeGroup, WordEntry[]> = {
 
 const API_TIMEOUT_MS = 2500;
 
-function shuffle<T>(items: T[]): T[] {
+// Dense challenges need two words on some lines. Keep the usual reading-level
+// vocabulary for ordinary boards and draw from these shorter terms as needed.
+const compactWords: Partial<Record<AgeGroup, WordEntry[]>> = {
+  '7-8': [
+    entry('BEAK', 'BEAKS'), entry('BELL', 'BELLS'), entry('CAVE', 'CAVES'), entry('CLAY'), entry('DRUM', 'DRUMS'),
+    entry('FARM', 'FARMS'), entry('GLOW'), entry('HILL', 'HILLS'), entry('KITE', 'KITES'), entry('LAKE', 'LAKES'),
+    entry('LEAF', 'LEAVES'), entry('NEST', 'NESTS'), entry('POND', 'PONDS'), entry('SAIL', 'SAILS'), entry('WING', 'WINGS'),
+  ],
+  '9-10': [
+    entry('BARK'), entry('CLAW', 'CLAWS'), entry('DUNE', 'DUNES'), entry('ECHO', 'ECHOES'), entry('FERN', 'FERNS'),
+    entry('FOAM'), entry('GEAR', 'GEARS'), entry('HIVE', 'HIVES'), entry('LAVA'), entry('MIST'),
+    entry('REEF', 'REEFS'), entry('SOIL'), entry('TIDE', 'TIDES'), entry('VINE', 'VINES'), entry('WAVE', 'WAVES'),
+  ],
+  '11-12': [
+    entry('ATOM', 'ATOMS'), entry('CELL', 'CELLS'), entry('COIL', 'COILS'), entry('CORE', 'CORES'), entry('DEBT', 'DEBTS'),
+    entry('FUEL'), entry('GERM', 'GERMS'), entry('IRON'), entry('LENS', 'LENSES'), entry('MASS', 'MASSES'),
+    entry('MYTH', 'MYTHS'), entry('ORE', 'ORES'), entry('POLE', 'POLES'), entry('TONE', 'TONES'), entry('ZINC'),
+  ],
+  '13+': [
+    entry('AXIS', 'AXES'), entry('BIAS', 'BIASES'), entry('CITE'), entry('DATA'), entry('DUAL'),
+    entry('FLUX'), entry('GENE', 'GENES'), entry('ION', 'IONS'), entry('MEAN', 'MEANS'), entry('NULL'),
+    entry('PACT', 'PACTS'), entry('RANK', 'RANKS'), entry('UNIT', 'UNITS'), entry('VETO', 'VETOES'), entry('ZEAL'),
+  ],
+};
+
+export function shuffle<T>(items: T[], random: () => number): T[] {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
+    const j = Math.floor(random() * (i + 1));
+    [result[i], result[j]] = [result[j]!, result[i]!];
   }
   return result;
-}
-
-function cleanText(value: string): string {
-  return value.toUpperCase().replace(/[^A-Z]/g, '');
 }
 
 function cleanWords(words: unknown, maxLength: number): WordEntry[] {
@@ -74,7 +98,7 @@ function cleanWords(words: unknown, maxLength: number): WordEntry[] {
         : null;
     if (typeof rawWord !== 'string') return;
 
-    const word = cleanText(rawWord);
+    const word = normalizeWord(rawWord);
     if (word.length < 3 || word.length > maxLength) return;
 
     const rawAccepted = typeof value === 'object' && value && 'acceptedTranscriptions' in value
@@ -84,7 +108,7 @@ function cleanWords(words: unknown, maxLength: number): WordEntry[] {
       word,
       ...(Array.isArray(rawAccepted) ? rawAccepted : [])
         .filter((transcription): transcription is string => typeof transcription === 'string')
-        .map(cleanText)
+        .map(normalizeWord)
         .filter(Boolean),
     ];
     const existing = cleaned.get(word)?.acceptedTranscriptions ?? [];
@@ -97,31 +121,51 @@ function cleanWords(words: unknown, maxLength: number): WordEntry[] {
   return [...cleaned.values()];
 }
 
-/**
- * Server-ready word source. The game first asks /api/words and gracefully uses
- * the bundled age-level vocabulary when that endpoint is not available yet.
- */
-export async function getWords(settings: GameSettings): Promise<{ words: WordEntry[]; source: 'server' | 'offline' }> {
+function wordPools({ ageGroup, gridSize, wordCount }: GameSettings) {
+  const regular = WORD_BANKS[ageGroup].filter(({ word }) => word.length <= gridSize);
+  const compact = compactWords[ageGroup] ?? regular;
+  const short = compact.filter(({ word }) => word.length * 2 <= gridSize);
+  // Each word beyond the number of lines calls for one pair of short words.
+  const paired = 2 * Math.max(0, wordCount - gridSize);
+  return { regular, short, paired };
+}
+
+export function supportsChallenge(settings: GameSettings): boolean {
+  const { ageGroup, gridSize, wordCount } = settings;
+  if (!Object.hasOwn(WORD_BANKS, ageGroup) || !Number.isInteger(gridSize) || !Number.isInteger(wordCount)
+    || gridSize < 1 || gridSize > 16 || wordCount < 1 || wordCount > 14) return false;
+  const { regular, short, paired } = wordPools(settings);
+  return paired <= short.length && paired <= wordCount && regular.length >= wordCount - paired
+    && new Set([...short, ...regular].map(entry => entry.word)).size >= wordCount;
+}
+
+export function bundledWords(settings: GameSettings, random: () => number): WordEntry[] {
+  const { regular, short, paired } = wordPools(settings);
+  const pairs = shuffle(short, random).slice(0, paired);
+  const singles = regular.filter(entry => !pairs.includes(entry));
+  return [...pairs, ...shuffle(singles, random).slice(0, settings.wordCount - paired)];
+}
+
+export async function requestWords(settings: GameSettings, signal?: AbortSignal): Promise<WordEntry[] | null> {
   const query = new URLSearchParams({
     age: settings.ageGroup,
     gridSize: String(settings.gridSize),
     count: String(settings.wordCount),
   });
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
-
   try {
-    const response = await fetch(`/api/words?${query}`, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Word service returned ${response.status}`);
+    const timeout = AbortSignal.timeout(API_TIMEOUT_MS);
+    const response = await fetch(`/api/words?${query}`, {
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!response.ok) return null;
     const data: unknown = await response.json();
     const rawWords = Array.isArray(data) ? data : (data as { words?: unknown })?.words;
     const words = cleanWords(rawWords, settings.gridSize);
-    if (words.length < settings.wordCount) throw new Error('Not enough usable server words');
-    return { words: shuffle(words).slice(0, settings.wordCount), source: 'server' };
+    if (words.length < settings.wordCount) return null;
+    return shuffle(words, Math.random).slice(0, settings.wordCount);
   } catch {
-    const fallback = cleanWords(WORD_BANKS[settings.ageGroup], settings.gridSize);
-    return { words: shuffle(fallback).slice(0, Math.min(settings.wordCount, fallback.length)), source: 'offline' };
-  } finally {
-    window.clearTimeout(timeout);
+    // Only an explicit round cancellation should prevent a local fallback.
+    signal?.throwIfAborted();
+    return null;
   }
 }

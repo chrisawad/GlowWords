@@ -41,14 +41,13 @@ export function createWinAudio() {
       .then(bytes => context.decodeAudioData(bytes))
       .catch(() => { voice = undefined; return null; });
   }
-  async function play(context: AudioContext, sayLastWord: () => void) {
+  async function play(context: AudioContext) {
     stop();
     const current = sequence;
     let buffer: AudioBuffer | null;
     try {
       [buffer] = await Promise.all([loadVoice(context), context.resume()]);
     } catch {
-      if (sequence === current) sayLastWord();
       return;
     }
     if (sequence !== current) return;
@@ -60,18 +59,17 @@ export function createWinAudio() {
       source.onended = () => {
         source.disconnect();
         gain.disconnect();
-        if (sequence === current) sayLastWord();
       };
       source.start(start); stops.push(() => { gain.disconnect(); source.stop(); });
       start += buffer.duration + .12;
-    } else sayLastWord();
+    }
     const harmonics = new Float32Array([0, 1, .8, .55, .4, .25, .18, .12, .09, .07, .05, .04]);
     const wave = context.createPeriodicWave(new Float32Array(harmonics.length), harmonics);
     for (const [hz, at, duration, level] of [[392, 0, .14, .07], [392, .18, .14, .07], [392, .36, .14, .07],
       [523.25, .57, .2, .07], [659.25, .82, .2, .07], [783.99, 1.07, .85, .07],
-      [523.25, 1.07, .85, .018], [659.25, 1.07, .85, .018]]) {
+      [523.25, 1.07, .85, .018], [659.25, 1.07, .85, .018]] as const) {
       stops.push(trumpet(context, wave, hz, start + at, duration, level));
     }
   }
-  return { play, stop };
+  return { prepare: loadVoice, play, stop };
 }

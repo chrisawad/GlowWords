@@ -15,7 +15,8 @@ FROM dependencies AS browser-test
 RUN apk add --no-cache chromium font-noto-emoji
 COPY . .
 RUN VITE_BASE_PATH=/GlowWords/ pnpm build
-CMD ["node", "--test", "tests/garden.test.mjs"]
+RUN pnpm lint
+CMD ["pnpm", "test"]
 
 FROM nginx:1.27-alpine AS runtime
 

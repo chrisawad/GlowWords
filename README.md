@@ -47,8 +47,8 @@ docker compose exec -T app nginx -t
 Open the preview and try the game. See [HOSTING.md](HOSTING.md) for HTTP and
 asset verification. The default preview uses HTTP; HTTPS is not configured.
 
-To run the Chromium tests for puzzle settings, celebrations, installation, and
-offline play under the GitHub Pages path:
+To run lint, game engine checks, puzzle generation tests, and Chromium tests for
+the GitHub Pages build and offline updates:
 
 ```text
 docker build --target browser-test -t glowwords-browser-test .
@@ -104,8 +104,12 @@ accepted transcription list if the service omits it. Words and transcriptions
 are sanitized and deduplicated, and displayed words are checked against the
 selected grid size. If the request fails, times out after 2.5 seconds, or returns
 too few usable words, the client automatically draws from the bundled age-level
-word dictionaries in `src/words.ts`.
+word dictionaries in `src/game/vocabulary.ts`.
 
 ## Input support
 
-The letter board uses Pointer Events, so one interaction path supports mouse, pen, Android touch, and iPhone touch. Native scrolling is disabled only on the board while a player is selecting letters.
+The letter board uses Pointer Events, so one interaction path supports mouse, pen, Android touch, and iPhone touch. Swipe a word or tap its first and last letters. With a keyboard, move with the arrow keys, select endpoints with Enter or Space, and cancel the selection with Escape.
+
+## Puzzle links
+
+Use a puzzle key in the query or fragment, for example [a shared garden](https://words.chrisawad.com/#puzzle=garden). Players using the same release and key get the same letters and words, even offline. Links use the bundled word banks and the default challenge unless they include valid settings. Append `&age=13%2B&gridSize=8&count=14&duration=360` to set the reading level, grid size, word count, and time in seconds. Share and Install use the public game address without puzzle parameters.
