@@ -4,7 +4,7 @@ export type Panel =
   | { kind: 'settings' | 'install' | 'sharing' | 'share-link' }
   | { kind: 'practice'; word: PlacedWord };
 
-type Phase = 'loading' | 'error' | 'playing' | 'paused' | 'won' | 'expired' | 'reviewing';
+type Phase = 'loading' | 'ready' | 'error' | 'playing' | 'paused' | 'won' | 'expired' | 'reviewing';
 
 export interface Round {
   phase: Phase;
@@ -17,7 +17,8 @@ export interface Round {
 }
 
 export type GameEvent =
-  | { type: 'loaded'; puzzle: Puzzle }
+  | { type: 'loaded'; puzzle: Puzzle; waitForStart?: boolean }
+  | { type: 'begin' }
   | { type: 'failed' }
   | { type: 'tick' }
   | { type: 'found'; item: FoundWord }
@@ -58,7 +59,11 @@ export function transition(previous: Round, event: GameEvent & { now: number }):
   switch (event.type) {
     case 'loaded':
       if (state.phase !== 'loading') return state;
+      if (event.waitForStart) return { ...state, puzzle: event.puzzle, phase: 'ready' };
       return { ...state, puzzle: event.puzzle, phase: state.panel ? 'paused' : 'playing', sampledAt: event.now };
+    case 'begin':
+      if (state.phase !== 'ready' || state.panel) return state;
+      return { ...state, phase: 'playing', sampledAt: event.now };
     case 'failed':
       return state.phase === 'loading' ? { ...state, phase: 'error' } : state;
     case 'tick':

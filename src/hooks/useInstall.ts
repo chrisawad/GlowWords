@@ -43,13 +43,11 @@ export function useInstall() {
   const [embedded] = useState(isEmbeddedLaunch);
   const [appMode, setAppMode] = useState(standalone.matches);
   const [eligibility, setEligibility] = useState<Eligibility>('checking');
-  const [offerSeen, setOfferSeen] = useState(false);
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [apiUnavailable, setApiUnavailable] = useState(false);
   const [status, setStatus] = useState<RequestStatus>('idle');
 
-  const rememberOffer = useCallback(() => {
-    setOfferSeen(true);
+  const clearMessage = useCallback(() => {
     setStatus(clearFeedback);
   }, []);
 
@@ -83,7 +81,6 @@ export function useInstall() {
     };
     const restoreVisit = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
-      setOfferSeen(Boolean(document.querySelector('dialog.install-dialog[open]')));
       setEligibility('checking');
       setApiUnavailable(false);
       setStatus(clearFeedback);
@@ -149,8 +146,7 @@ export function useInstall() {
   return {
     installed,
     embedded,
-    shouldOffer: eligibility === 'unconfirmed' && !installed && !offerSeen,
-    rememberOffer,
+    clearMessage,
     canPrompt,
     pending,
     message: messages[status],

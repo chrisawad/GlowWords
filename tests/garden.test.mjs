@@ -19,7 +19,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.kill(); });
 
-async function openPuzzle(t, { url = base, dismissInstallOffer = true, beforeVisit, initArg, mockClock = false, ...options } = {}) {
+async function openPuzzle(t, { url = base, start = true, beforeVisit, initArg, mockClock = false, ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
   t.after(() => context.close());
   if (beforeVisit) await context.addInitScript(beforeVisit, initArg);
@@ -29,7 +29,7 @@ async function openPuzzle(t, { url = base, dismissInstallOffer = true, beforeVis
   page.on('pageerror', error => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
   await page.goto(url);
-  if (dismissInstallOffer) await page.getByRole('button', { name: 'Not now', exact: true }).click();
+  if (start) await page.getByRole('button', { name: 'Start round' }).click();
   await page.locator('[data-cell]').first().waitFor();
   return { page, context };
 }
@@ -99,7 +99,7 @@ test('settings and practice pause the current puzzle, and new settings survive r
   await page.waitForFunction(() => document.querySelectorAll('[data-cell]').length === 64);
   await page.getByRole('button', { name: 'Turn sound off' }).click();
   await page.reload();
-  await page.getByRole('button', { name: 'Not now' }).click();
+  assert.equal(await page.locator('dialog.install-dialog[open]').count(), 0);
   await page.getByRole('gridcell').first().waitFor();
   assert.equal(await page.getByRole('gridcell').count(), 64);
   assert.equal(await page.getByRole('button', { name: 'Turn sound on' }).count(), 1);
@@ -334,7 +334,7 @@ test('landscape board side changes mid-puzzle and survives rotation and reload',
   assert.ok(top.y + top.height <= bottom.y);
   await checkSide('left', tablet);
   await page.reload();
-  await page.getByRole('button', { name: 'Not now' }).click();
+  assert.equal(await page.locator('dialog.install-dialog[open]').count(), 0);
   await page.getByRole('gridcell').first().waitFor();
   await checkSide('left', phone);
   await settings.click();
@@ -353,10 +353,12 @@ test('plain HTTP explains microphone access and keeps read-aloud available', asy
     await route.fulfill({ response });
   });
   await page.goto('http://lan-preview.test/GlowWords/');
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   const offer = page.getByRole('dialog', { name: 'Install Glow Words' });
   await offer.getByText('To install from this preview, open Glow Words over HTTPS.', { exact: true }).waitFor();
   assert.equal(await offer.getByRole('link', { name: 'Glow Words over HTTPS' }).getAttribute('href'), 'https://words.chrisawad.com/');
   await page.getByRole('button', { name: 'Not now' }).click();
+  await page.getByRole('button', { name: 'Start round' }).click();
   await page.getByRole('button', { name: /^Pause and practice/ }).first().click();
   assert.equal(await page.evaluate(() => isSecureContext), false);
   assert.equal(await page.getByRole('button', { name: /Say the word/ }).isDisabled(), true);
@@ -441,8 +443,9 @@ function inAppBrowser(lookup) {
 test('Android dashboard entry and the toolbar open the same dialog across visits', async t => {
   const url = base + '?puzzle=garden#from=games-dashboard';
   const { page, context } = await openPuzzle(t, {
-    ...devices['Pixel 7'], url, dismissInstallOffer: false, beforeVisit: inAppBrowser,
+    ...devices['Pixel 7'], url, start: false, beforeVisit: inAppBrowser,
   });
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   const offer = page.getByRole('dialog', { name: 'Install Glow Words' });
   await offer.getByText('Open in Chrome', { exact: true }).waitFor();
   const words = await offer.innerText();
@@ -474,17 +477,20 @@ test('Android dashboard entry and the toolbar open the same dialog across visits
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByRole('gridcell').first().waitFor();
   await page.reload();
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   await offer.getByText('Open in Chrome', { exact: true }).waitFor();
   const nextTab = await context.newPage();
   await nextTab.goto(url);
+  await nextTab.getByRole('button', { name: 'Install Glow Words' }).click();
   await nextTab.getByRole('dialog', { name: 'Install Glow Words' }).getByText('Open in Chrome', { exact: true }).waitFor();
 });
 
 test('iOS dashboard instructions open while lookups are pending, then close on game-specific confirmation', async t => {
   const { page } = await openPuzzle(t, {
-    ...devices['iPhone 13'], url: base + '#from=games-dashboard', dismissInstallOffer: false,
+    ...devices['iPhone 13'], url: base + '#from=games-dashboard', start: false,
     beforeVisit: inAppBrowser, initArg: 'pending',
   });
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   const offer = page.getByRole('dialog', { name: 'Install Glow Words' });
   for (const step of ['Open in Safari', 'Share', 'Add to Home Screen', 'Add']) {
     await offer.getByText(step, { exact: true }).waitFor();
@@ -507,7 +513,7 @@ test('the normal mobile and desktop dialogs use the reference wording and let pl
     ['Desktop Chrome', ['Open Glow Words in Chrome or Edge and choose the install option in the address bar or browser menu.']],
   ]) {
     const { page } = await openPuzzle(t, {
-      ...devices[device], dismissInstallOffer: false,
+      ...devices[device], start: false,
       beforeVisit: () => {
         Object.defineProperty(navigator, 'install', { value: undefined });
         Object.defineProperty(navigator, 'getInstalledRelatedApps', { value: undefined });
@@ -518,6 +524,7 @@ test('the normal mobile and desktop dialogs use the reference wording and let pl
         }
       },
     });
+    await page.getByRole('button', { name: 'Install Glow Words' }).click();
     const dialog = page.getByRole('dialog', { name: 'Install Glow Words' });
     await dialog.waitFor();
     assert.deepEqual((await dialog.innerText()).split(/\n+/), [
@@ -543,7 +550,7 @@ async function assertCompactInstall(dialog, action = 'Install app') {
 
 test('dashboard native installation stays compact until the host rejects it, then offers manual installation', async t => {
   const { page } = await openPuzzle(t, {
-    ...devices['Pixel 7'], url: base + '#from=games-dashboard', dismissInstallOffer: false,
+    ...devices['Pixel 7'], url: base + '#from=games-dashboard', start: false,
     beforeVisit: () => {
       Object.defineProperty(navigator, 'install', { value: () => new Promise((_, reject) => {
         window.rejectInstall = (name, detail = name) => reject(new DOMException(detail, name));
@@ -553,6 +560,7 @@ test('dashboard native installation stays compact until the host rejects it, the
       });
     },
   });
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   const dialog = page.getByRole('dialog', { name: 'Install Glow Words' });
   await assertCompactInstall(dialog);
   await dialog.getByRole('button', { name: 'Not now' }).click();
@@ -584,6 +592,7 @@ test('dashboard native installation stays compact until the host rejects it, the
   await dialog.waitFor({ state: 'detached' });
 
   await page.reload();
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   await dialog.getByRole('button', { name: 'Install app' }).click();
   await page.evaluate(() => window.rejectInstall('AbortError', 'Installation is not supported in this browser.'));
   await dialog.getByRole('button', { name: 'Copy link' }).waitFor();
@@ -593,7 +602,7 @@ test('dashboard native installation stays compact until the host rejects it, the
 test('a late browser prompt replaces the open fallback and stays compact through a pending request', async t => {
   for (const marker of ['', '#from=games-dashboard']) {
     const { page } = await openPuzzle(t, {
-      ...devices['Pixel 7'], url: base + marker, dismissInstallOffer: false,
+      ...devices['Pixel 7'], url: base + marker, start: false,
       beforeVisit: () => {
         Object.defineProperty(navigator, 'install', { value: undefined });
         window.addEventListener('beforeinstallprompt', event => {
@@ -601,6 +610,7 @@ test('a late browser prompt replaces the open fallback and stays compact through
         });
       },
     });
+    await page.getByRole('button', { name: 'Install Glow Words' }).click();
     const dialog = page.getByRole('dialog', { name: 'Install Glow Words' });
     await dialog.getByText('Copy the game link', { exact: true }).waitFor();
     await page.evaluate(() => {
@@ -636,8 +646,9 @@ test('unmarked embedded Android and iOS browsers show steps despite denied check
   ]) {
     const { page } = await openPuzzle(t, {
       ...devices[device], userAgent: devices[device].userAgent + suffix,
-      dismissInstallOffer: false, beforeVisit: inAppBrowser, initArg: lookup,
+      start: false, beforeVisit: inAppBrowser, initArg: lookup,
     });
+    await page.getByRole('button', { name: 'Install Glow Words' }).click();
     await page.getByRole('dialog').getByText(step, { exact: true }).waitFor();
   }
 });
@@ -658,6 +669,7 @@ test('an unmarked frame on a desktop-mode iPad shows Safari instructions', async
   }));
   await page.goto(origin + '/host');
   const game = page.frameLocator('iframe');
+  await game.getByRole('button', { name: 'Install Glow Words' }).click();
   const offer = game.getByRole('dialog', { name: 'Install Glow Words' });
   await offer.getByText('Open in Safari', { exact: true }).waitFor();
   await offer.getByRole('button', { name: 'Not now' }).click();
@@ -666,7 +678,7 @@ test('an unmarked frame on a desktop-mode iPad shows Safari instructions', async
 
 test('a confirmed dashboard install opens the puzzle directly', async t => {
   const { page } = await openPuzzle(t, {
-    ...devices['Pixel 7'], url: base + '#from=games-dashboard', dismissInstallOffer: false,
+    ...devices['Pixel 7'], url: base + '#from=games-dashboard', start: false,
     beforeVisit: inAppBrowser, initArg: 'installed',
   });
   await page.waitForFunction(() => !document.querySelector('.install-button'));
@@ -674,10 +686,10 @@ test('a confirmed dashboard install opens the puzzle directly', async t => {
   assert.doesNotMatch(await page.getByRole('dialog', { name: 'Puzzle settings' }).innerText(), /install/i);
 });
 
-test('a shared puzzle loads before its install offer and keeps its board, progress and link', async t => {
+test('a shared puzzle loads before the manual guide and keeps its board, progress and link', async t => {
   const url = base + '?room=ABC&invite=family#puzzle=garden&join=ABC&from=games-dashboard';
   const { page } = await openPuzzle(t, {
-    url, dismissInstallOffer: false, beforeVisit: () => {
+    url, start: false, beforeVisit: () => {
       const show = HTMLDialogElement.prototype.showModal;
       HTMLDialogElement.prototype.showModal = function () {
         if (this.classList.contains('install-dialog')) {
@@ -688,21 +700,23 @@ test('a shared puzzle loads before its install offer and keeps its board, progre
       Object.defineProperty(navigator, 'share', { value: async data => { window.shared = data.url; } });
     },
   });
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   const dialog = page.getByRole('dialog', { name: 'Install Glow Words' });
   await dialog.waitFor();
   const board = await page.evaluate(() => window.boardAtOffer);
   assert.ok(board?.trim());
   await dialog.getByRole('button', { name: 'Not now' }).click();
+  await page.getByRole('button', { name: 'Start round' }).click();
   assert.equal(await page.getByRole('grid').textContent(), board);
   await solve(page, 1);
   await page.waitForFunction(() => document.querySelectorAll('.found-word').length === 1);
   await page.getByRole('button', { name: 'Share Glow Words' }).click();
   assert.equal(await page.evaluate(() => window.shared), 'https://words.chrisawad.com/');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  // A restored visit with Settings open defers its offer until the player returns to the board.
+  // Restoring the page must never open an unsolicited dialog.
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   await page.getByRole('button', { name: 'Back to current puzzle' }).click();
-  await dialog.getByRole('button', { name: 'Not now' }).click();
+  assert.equal(await page.locator('dialog.install-dialog[open]').count(), 0);
   assert.equal(await page.locator('.found-word').count(), 1);
   assert.equal(await page.getByRole('grid').textContent(), board);
   assert.equal(page.url(), url);
@@ -734,35 +748,66 @@ test('install dialog offers help, consumes native prompts once and hides after i
   assert.equal(await page.getByRole('button', { name: 'Install Glow Words' }).count(), 0);
 });
 
-test('the automatic offer pauses play and appears once on each visit, including browser Back', async t => {
-  const { page } = await openPuzzle(t, { dismissInstallOffer: false, mockClock: true });
+test('the first puzzle waits for Start round and later visits keep Install on demand', async t => {
+  const { page } = await openPuzzle(t, { start: false, mockClock: true });
   const offer = page.getByRole('dialog', { name: 'Install Glow Words' });
-  await offer.waitFor();
-  const time = await page.locator('.timer').textContent();
+  const begin = page.getByRole('button', { name: 'Start round' });
+  await begin.waitFor();
+  const grid = page.getByRole('grid');
+  const letters = await grid.textContent();
+  const timer = page.locator('.timer strong');
+  const time = await timer.innerText();
   await page.clock.runFor(3200);
-  assert.equal(await page.locator('.timer').textContent(), time);
-  await offer.getByRole('button', { name: 'Not now' }).click();
-  await page.getByRole('gridcell').first().waitFor();
-  await page.reload();
+  assert.equal(await offer.count(), 0);
+  assert.equal(await grid.getAttribute('aria-disabled'), 'true');
+  assert.equal(await page.locator('.word-chips button:disabled').count(), 8);
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 568], [360, 640], [375, 812], [390, 844], [568, 320], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const visible = await page.locator('.word-chips button').evaluateAll(buttons => buttons.every(button => {
+      const box = button.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight
+        && button.contains(document.elementFromPoint(box.x + 8, box.bottom - 4));
+    }));
+    assert.ok(visible, 'All preview words at ' + width + ' × ' + height);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   await offer.getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Start new puzzle' }).click();
+  await page.getByRole('button', { name: 'Back to current puzzle' }).click();
+  await page.clock.runFor(2000);
+  assert.equal(await timer.innerText(), time);
+  await begin.click();
+  assert.equal(await grid.textContent(), letters);
+  await page.clock.runFor(2200);
+  assert.notEqual(await timer.innerText(), time);
+  for (const [width, height] of [[320, 568], [568, 320], [390, 844], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    const words = await page.locator('.word-chips button').evaluateAll(buttons => buttons.map(button => {
+      const box = button.getBoundingClientRect();
+      return box.top >= 0 && box.height >= 44 && box.bottom <= innerHeight
+        && button.contains(document.elementFromPoint(box.x + 8, box.bottom - 4));
+    }));
+    assert.deepEqual(words, Array(8).fill(true), 'All practice controls at ' + width + ' × ' + height);
+  }
+  await page.reload();
   await page.getByRole('gridcell').first().waitFor();
+  assert.equal(await begin.count(), 0);
   await page.getByRole('button', { name: 'Install Glow Words' }).click();
   await offer.getByRole('button', { name: 'Not now' }).click();
   await page.goto('data:text/html,<title>Another page</title>');
   await page.goBack();
-  await offer.getByRole('button', { name: 'Not now' }).click();
   await page.getByRole('gridcell').first().waitFor();
-  // Also exercise a restored document on runners that disable the back-forward cache.
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await offer.getByRole('button', { name: 'Not now' }).click();
+  await page.clock.runFor(1500);
+  assert.equal(await offer.count(), 0);
 });
 
-test('a prompt installed-app result suppresses the automatic offer', async t => {
+test('a confirmed installed app hides the manual install button', async t => {
   const { page } = await openPuzzle(t, {
     ...devices['Pixel 7'],
-    dismissInstallOffer: false,
+    start: false,
     beforeVisit: () => {
       Object.defineProperty(navigator, 'getInstalledRelatedApps', { value: async () => [
         { platform: 'webapp', id: new URL('./', location.href).href },
@@ -775,15 +820,16 @@ test('a prompt installed-app result suppresses the automatic offer', async t => 
   assert.equal(await page.getByText('How to install', { exact: true }).count(), 0);
 });
 
-test('automatic offer uses the browser install API only in the button gesture', async t => {
+test('manual guide uses the browser install API only in the button gesture', async t => {
   const { page } = await openPuzzle(t, {
-    dismissInstallOffer: false,
+    start: false,
     beforeVisit: () => {
       Object.defineProperty(navigator, 'install', { configurable: true, value: async () => {
         window.wasActivated = navigator.userActivation.isActive;
       } });
     },
   });
+  await page.getByRole('button', { name: 'Install Glow Words' }).click();
   await page.getByRole('dialog', { name: 'Install Glow Words' }).waitFor();
   assert.equal(await page.evaluate(() => window.wasActivated), undefined);
   await page.getByRole('button', { name: 'Install app', exact: true }).click();
@@ -818,7 +864,7 @@ test('Pages-scoped manifest, artwork, fonts, sound and puzzle load offline', asy
   assert.equal(new URL(manifest.scope, base).href, base);
   await context.setOffline(true);
   await page.goto(base + '?offline=1');
-  await page.getByRole('button', { name: 'Not now' }).click();
+  assert.equal(await page.locator('dialog.install-dialog[open]').count(), 0);
   await page.getByRole('gridcell').first().waitFor();
   assert.equal(await page.getByRole('gridcell').count(), 100);
   await page.evaluate(() => document.fonts.ready);
@@ -853,7 +899,7 @@ test('Chromium installs the Pages app in a fresh regular profile', async t => {
     const manifest = document.querySelector('link[rel=manifest]').href;
     return apps?.some(app => app.platform === 'webapp' && (app.url === manifest || app.id === new URL('./', manifest).href));
   });
-  if (!listed) await returningTab.getByRole('button', { name: 'Not now' }).click();
+  if (!listed) await returningTab.getByRole('button', { name: 'Install Glow Words' }).waitFor();
   await returningTab.getByRole('gridcell').first().waitFor();
   await returningTab.getByRole('button', { name: 'Settings', exact: true }).click();
   await returningTab.getByRole('dialog', { name: 'Puzzle settings' }).waitFor();
@@ -896,7 +942,7 @@ test('an 8 by 8 master puzzle has 14 playable words after saving and reloading',
   await page.waitForFunction(() => document.querySelectorAll('[data-cell]').length === 64);
   assert.equal(await page.locator('.word-chips button').count(), 14);
   await page.reload();
-  await page.getByRole('button', { name: 'Not now' }).click();
+  assert.equal(await page.locator('dialog.install-dialog[open]').count(), 0);
   assert.equal(await page.getByRole('gridcell').count(), 64);
   assert.equal((await wordMoves(page)).length, 14);
 });

@@ -112,3 +112,18 @@ test('only unclaimed words count in either direction along a straight line', () 
   assert.equal(matchSelection(puzzle, [], bent), undefined);
   assert.equal(matchSelection(puzzle, [], cat.cells.slice(0, 2)), undefined);
 });
+
+test('preview ignores elapsed time and moves until an explicit start, even across dialogs', () => {
+  let round = transition(startRound(60), { type: 'open', panel: { kind: 'settings' }, now: 1 });
+  round = transition(round, { type: 'loaded', puzzle, waitForStart: true, now: 2 });
+  round = transition(round, { type: 'begin', now: 10 });
+  round = transition(round, { type: 'close', now: 500 });
+  round = transition(round, find(0, 70000));
+  assert.equal(round.phase, 'ready');
+  assert.equal(round.elapsedMs, 0);
+  assert.equal(round.found.length, 0);
+  round = transition(round, { type: 'begin', now: 80000 });
+  round = transition(round, find(1, 80900));
+  assert.equal(round.elapsedMs, 900);
+  assert.equal(round.found.length, 1);
+});

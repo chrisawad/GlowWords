@@ -14,11 +14,12 @@ import type { Panel } from './game/engine';
 import { useGame } from './hooks/useGame';
 import { useInstall } from './hooks/useInstall';
 import { createRoundAudio, playEndTone } from './services/audio';
-import { readBoardSide, readMuted, readSettings, saveBoardSide, saveMuted, saveSettings } from './services/storage';
+import { hasStartedRound, readBoardSide, readMuted, readSettings, rememberStart, saveBoardSide, saveMuted, saveSettings } from './services/storage';
 import type { BoardSide, GameSettings } from './types';
 
 interface RoundProps {
   settings: GameSettings;
+  waitForStart: boolean;
   seed?: string;
   boardSide: BoardSide;
   onBoardSideChange: (side: BoardSide) => void;
@@ -28,10 +29,11 @@ interface RoundProps {
   install: ReturnType<typeof useInstall>;
 }
 
-function Round({ settings, seed, boardSide, onBoardSideChange, muted, toggleSound, newRound, install }: RoundProps) {
-  const { state, send, timeLeft, elapsed } = useGame(settings, seed);
+function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, muted, toggleSound, newRound, install }: RoundProps) {
+  const { state, send, timeLeft, elapsed } = useGame(settings, waitForStart, seed);
   const { phase, panel, found, puzzle } = state;
-  const { installed, shouldOffer } = install;
+  const { installed } = install;
+  const ready = phase === 'ready';
   const total = puzzle?.placedWords.length ?? settings.wordCount;
   const won = found.length === total;
   const reviewing = phase === 'reviewing';
@@ -62,10 +64,13 @@ function Round({ settings, seed, boardSide, onBoardSideChange, muted, toggleSoun
   useEffect(() => {
     if (panel?.kind === 'install' && installed) {
       send({ type: 'close' });
-    } else if (shouldOffer && !panel && (phase === 'playing' || phase === 'reviewing')) {
-      send({ type: 'open', panel: { kind: 'install' } });
     }
-  }, [panel, installed, shouldOffer, phase, send]);
+  }, [panel, installed, send]);
+
+  function begin() {
+    rememberStart();
+    send({ type: 'begin' });
+  }
 
   const open = (panel: Panel) => send({ type: 'open', panel });
   const close = () => send({ type: 'close' });
@@ -90,10 +95,10 @@ function Round({ settings, seed, boardSide, onBoardSideChange, muted, toggleSoun
   }
 
   return (
-    <main className="garden" data-board-side={boardSide}>
+    <main className="garden" data-board-side={boardSide} data-ready={ready ? true : undefined}>
       <div className="night-sky" aria-hidden="true">{['G', 'W', 'S', 'A'].map(letter => <i key={letter}>{letter}</i>)}</div>
       <GameHeader timeLeft={timeLeft} won={won} muted={muted} installed={installed} toggleSound={toggleSound}
-        spellingLastWord={spellingLastWord}
+        onBegin={ready ? begin : undefined} spellingLastWord={spellingLastWord}
         onShare={shareGame} onSettings={showSettings} onInstall={() => open({ kind: 'install' })} />
 
       <div className="game-content">
@@ -118,7 +123,7 @@ function Round({ settings, seed, boardSide, onBoardSideChange, muted, toggleSoun
             <button className="replay-link" onClick={replay}>Play another puzzle <Icon name="arrow" /></button>
           )}
         </section>
-        <WordTrail words={puzzle?.placedWords ?? []} found={found} total={total} disabled={reviewing || won || showingResult}
+        <WordTrail words={puzzle?.placedWords ?? []} found={found} total={total} disabled={ready || reviewing || won || showingResult}
           onPractice={word => open({ kind: 'practice', word })} />
       </div>
 
@@ -142,7 +147,7 @@ function Round({ settings, seed, boardSide, onBoardSideChange, muted, toggleSoun
 
 function initialRound() {
   const link = linkedChallenge(new URL(window.location.href));
-  return { id: 0, settings: link?.settings ?? readSettings(), seed: link?.seed };
+  return { id: 0, waitForStart: !hasStartedRound(), settings: link?.settings ?? readSettings(), seed: link?.seed };
 }
 
 export default function App() {
@@ -152,8 +157,9 @@ export default function App() {
   const install = useInstall();
 
   function newRound(settings: GameSettings) {
+    rememberStart();
     saveSettings(settings);
-    setRound(previous => ({ id: previous.id + 1, settings, seed: undefined }));
+    setRound(previous => ({ id: previous.id + 1, waitForStart: false, settings, seed: undefined }));
   }
   function toggleSound() {
     saveMuted(!muted);
@@ -165,7 +171,7 @@ export default function App() {
   }
 
   return (
-    <Round key={round.id} settings={round.settings} seed={round.seed} newRound={newRound} boardSide={boardSide}
+    <Round key={round.id} waitForStart={round.waitForStart} settings={round.settings} seed={round.seed} newRound={newRound} boardSide={boardSide}
       onBoardSideChange={changeBoardSide} muted={muted} toggleSound={toggleSound} install={install} />
   );
 }

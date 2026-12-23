@@ -8,7 +8,7 @@ export default function InstallDialog({ install, onDismiss }: {
   install: ReturnType<typeof useInstall>; onDismiss: () => void;
 }) {
   const native = install.canPrompt || install.pending;
-  return <Modal titleId="install-title" className="install-dialog" onShow={install.rememberOffer} onDismiss={onDismiss}>
+  return <Modal titleId="install-title" className="install-dialog" onShow={install.clearMessage} onDismiss={onDismiss}>
     <img className="app-icon" src={`${import.meta.env.BASE_URL}icons/glow-192.png`} alt="" />
     <h2 id="install-title">Install Glow Words</h2>
     <p>Keep Glow Words on your home screen and play offline after your first visit.</p>

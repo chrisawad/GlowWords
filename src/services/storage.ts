@@ -2,6 +2,7 @@ import { defaultSettings, isChallenge } from '../game/challenge.ts';
 import type { BoardSide, GameSettings } from '../types';
 
 const challengeKey = 'glowwords.challenge.v1';
+const startedKey = 'glowwords.firstRoundStarted';
 const mutedKey = 'glowwords.muted';
 const boardSideKey = 'glowwords.landscapeBoardSide';
 
@@ -31,6 +32,8 @@ export function readSettings(): GameSettings {
   return defaultSettings;
 }
 
+export const hasStartedRound = () => read(startedKey) === 'true';
+export const rememberStart = () => save(startedKey, 'true');
 export const readMuted = () => read(mutedKey) === 'true';
 export const readBoardSide = (): BoardSide => read(boardSideKey) === 'left' ? 'left' : 'right';
 export const saveSettings = (settings: GameSettings) => save(challengeKey, JSON.stringify(settings));

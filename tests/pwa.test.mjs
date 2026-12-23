@@ -72,7 +72,7 @@ test('an upgrade waits for the current puzzle, then boots the next release offli
   const play = async release => {
     const page = await context.newPage();
     await page.goto(origin + base);
-    await page.getByRole('button', { name: 'Not now', exact: true }).click();
+    if (release === 'A') await page.getByRole('button', { name: 'Start round' }).click();
     await page.getByRole('gridcell').first().waitFor();
     assert.equal(await page.locator('meta[name=release]').getAttribute('content'), release);
     return page;

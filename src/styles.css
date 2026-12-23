@@ -61,13 +61,19 @@ h1, h2, p { margin: 0; }
 .brand img { width: 52px; height: 52px; border-radius: 16px; border: 1px solid #eebd6f8a; box-shadow: 0 4px 16px #130d2a70; }
 .brand h1 { font: 620 clamp(26px, 3vw, 40px)/1 var(--display); letter-spacing: -.04em; color: #fff3d8; }
 .brand h1 span { color: var(--honey); }
-.hud { gap: 9px; }
+.hud { gap: 9px; margin-inline-start: auto; }
+.round-actions { display: flex; align-items: center; gap: 9px; }
+.round-actions:empty { display: none; }
+.hud-button.begin { min-height: 46px; padding-inline: 16px; background: #ffda91; color: #342041; border-color: #ffedb1; font-weight: 800; box-shadow: 0 3px 0 #9b6337; }
+.hud-button.begin:hover { background: #ffe5ad; }
+.game-header[data-ready] .install-button { background: #533e65; color: #ffdfa3; min-width: 92px; }
+.game-header[data-ready] .install-button span { display: inline; }
 .hud-button, .timer {
   border: 1px solid #ffffff27; border-radius: 16px;
   color: #f9f3ff; background: linear-gradient(150deg, #49405e, #373149);
   box-shadow: 0 4px 0 #171427, 0 8px 16px #120e262f, inset 0 1px #ffffff0e;
 }
-.hud-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; height: 46px; padding: 0 11px; }
+.hud-button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; height: 46px; padding: 0 11px; }
 .hud-button:hover { background: #53476b; }
 .share-button { flex: none; gap: 5px; font-weight: 800; }
 .install-button { padding-inline: 15px; color: var(--honey); font-weight: 800; }
@@ -120,12 +126,16 @@ progress::-webkit-progress-bar { background: #221d32; }
 progress::-webkit-progress-value { border-radius: 5px; background: #ffd583; }
 progress::-moz-progress-bar { border-radius: 5px; background: #ffd583; }
 .word-chips { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 0; margin: 17px 0 13px; list-style: none; }
-.word-chips button { display: flex; align-items: center; width: 100%; height: 100%; min-height: 36px; padding: 7px 8px; gap: 6px; border: 1px solid #78658180; border-radius: 11px; color: #fff6f1; background: #493e58; font: 800 clamp(10px, .92vw, 13px)/1.15 Nunito, sans-serif; text-align: left; overflow-wrap: anywhere; }
+.word-chips button { display: flex; align-items: center; width: 100%; height: 100%; min-width: 0; min-height: 47px; padding: 7px 9px; gap: 6px; border: 1px solid #877599; border-radius: 12px; color: #fff6f1; background: #4d425f; font: 850 .925rem/1.1 Nunito, sans-serif; text-align: left; overflow-wrap: anywhere; }
+.word-chips button:focus-visible { outline: 3px solid var(--honey); outline-offset: -3px; }
+.trail-heading .trail-toggle { min-width: 44px; min-height: 44px; border-radius: 12px; color: #feecff; background: #574767; border: 1px solid #9481a6; }
+.trail-heading .trail-toggle svg { width: 20px; }
+.trail-heading .count { font-size: .86rem; }
 .word-chips button:hover:enabled { background: #574967; border-color: #9884a5; }
 .word-symbol { display: grid; flex: none; color: var(--chip-color); }
-.word-symbol svg { width: 13px; height: 13px; }
+.word-symbol svg { width: 16px; height: 16px; }
 .word-chips .found-word { color: #d9cedc; text-decoration: line-through; }
-.practice-tip { gap: 7px; color: #d7c9de; font-size: 12px; font-weight: 650; }
+.practice-tip { gap: 7px; color: #ede1f4; font-size: .87rem; line-height: 1.25; font-weight: 650; }
 .practice-tip svg { width: 15px; height: 15px; color: #c3a7db; }
 
 .game-dialog { width: min(410px, calc(100% - 28px)); max-height: calc(100dvh - 28px); overflow-y: auto; padding: 26px; border: 2px solid #ffe7b6; border-radius: 25px; color: var(--ink); background: #fff8e9; box-shadow: 0 6px 0 #c8a77a, 0 25px 80px #100c3659; }
@@ -166,28 +176,31 @@ ol.install-steps { padding-left: 22px; }
 .win-confetti { pointer-events: none; position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; }
 
 @media (max-width: 700px) and (orientation: portrait) {
-  .garden { padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .garden { padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .brand { gap: 6px; }
   .brand img { width: 34px; height: 34px; border-radius: 11px; }
   .brand h1 { font-size: clamp(20px, 5.4vw, 33px); }
+  .game-header[data-ready] { flex-wrap: wrap; }
+  .game-header[data-ready] .round-actions { flex: 1 0 100%; margin-block-start: 8px; }
+  .begin { flex: 1; }
   .hud { gap: 5px; }
-  .hud-button, .timer { min-width: 38px; height: 40px; padding-inline: 8px; border-radius: 12px; }
+  .hud-button, .timer { min-width: 44px; height: 44px; padding-inline: 8px; border-radius: 12px; }
   .timer { gap: 4px; }
   .timer svg { width: 15px; }
   .timer strong { font-size: 17px; }
   .hud-button svg { width: 19px; }
   .install-button span { display: none; }
-  .game-content { max-width: 500px; grid-template-columns: 1fr; gap: 17px; margin-top: 18px; }
+  .game-content { max-width: 500px; grid-template-columns: 1fr; gap: 15px; margin-top: 13px; }
   .trail-panel { position: relative; border-radius: 18px; }
   .trail-art { position: absolute; inset: 0 0 auto auto; width: 42%; height: 68px; border: 0; background-position: 65% 40%; mask-image: linear-gradient(to right, transparent, black 50%); }
-  .trail-body { position: relative; padding: 12px 14px; }
+  .trail-body { position: relative; padding: 7px 12px 10px; }
   .trail-heading { justify-content: flex-start; }
   .trail-heading h2 { flex: 0 0 auto; }
   .trail-toggle { background: #392f49dc; }
   .trail-heading .count { background: #39314c; }
-  progress { margin-top: 9px; }
-  .word-chips { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin: 11px 0 8px; }
-  .word-chips button { font-size: 11px; min-height: 32px; }
+  progress { margin-top: 6px; }
+  .word-chips { margin-block: 9px; }
+  .word-chips button { font-size: .94rem; min-height: 45px; }
 }
 @media (max-width: 440px) and (orientation: portrait) {
   .brand img { display: none; }
@@ -199,6 +212,50 @@ ol.install-steps { padding-left: 22px; }
   .timer { padding-inline: 4px; }
   .timer svg { display: none; }
   .share-button { gap: 4px; padding-inline: 6px; font-size: 14px; }
+}
+@media (orientation: portrait) and (max-height: 730px) {
+  .garden { padding: max(5px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .game-content { margin-block-start: 8px; gap: 8px; }
+  .game-header { gap: 4px; }
+  .brand h1 { font-size: 1.16rem; line-height: .98; }
+  .hud { gap: 3px; justify-content: space-between; }
+  .hud-button { padding-inline: 5px; gap: 4px; }
+  .share-button { font-size: .82rem; }
+  .hud .share-button svg { width: 16px; }
+  .timer { padding-inline: 3px; min-width: 42px; }
+  .timer strong { font-size: 1rem; }
+  .board-panel { justify-self: center; width: min(100%, max(260px, 100dvh - 297px)); padding: 0 3px 3px; border-radius: 16px; }
+  .board-heading { padding: 3px 4px; }
+  .board-heading h2 { font-size: .98rem; }
+  .board-heading > span { font-size: .68rem; padding: 1px 7px; }
+  .trail-body { padding: 1px 6px 5px; }
+  .trail-heading { padding-inline: 4px; gap: 5px; }
+  .trail-heading h2 { font-size: 1.12rem; }
+  .trail-heading .trail-toggle { background: transparent; border: 0; }
+  .trail-heading .count { font-size: .74rem; padding: 2px 6px; }
+  .trail-panel .trail-art { height: 46px; width: 39%; }
+  .trail-body progress { margin: 0; height: 4px; }
+  .word-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-block: 5px; }
+  .word-chips button { min-height: 44px; font-size: .75rem; gap: 4px; padding-inline: 4px; letter-spacing: -.015em; border-radius: 10px; }
+  .word-symbol svg { width: 13px; height: 13px; }
+  /* Only the eight-word trail has a vacant ninth slot. Longer lists grow normally. */
+  #trail-list[data-compact]:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
+  [data-compact] .word-chips { grid-area: 1 / 1 / 4 / 4; grid-template-columns: subgrid; grid-template-rows: subgrid; margin: 0; }
+  [data-compact] .practice-tip { grid-area: 3 / 3; place-self: center; line-height: 1.12; text-align: center; font-size: .77rem; font-weight: 800; color: #f5dcab; }
+  [data-compact] .practice-tip :is(svg, .practice-detail) { display: none; }
+}
+@media (orientation: portrait) and (max-height: 601px) {
+  .board-panel { width: 100%; padding-bottom: 2px; }
+  .board-heading { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .trail-body { padding-block: 0 3px; }
+  .game-content { gap: 6px; }
+  .brand h1 { font-size: 1.06rem; }
+}
+@media (orientation: landscape) and (min-height: 581px) {
+  .trail-body { padding: 15px; }
+  .word-chips { margin-block: 12px; }
+  .word-chips button { min-height: 50px; font-size: .88rem; padding-inline: 7px; }
+  .trail-heading h2 { font-size: 1.55rem; }
 }
 @media (orientation: landscape) {
   .garden {
@@ -214,17 +271,17 @@ ol.install-steps { padding-left: 22px; }
 }
 @media (orientation: landscape) and (max-height: 580px) {
   .garden {
-    --pad-top: max(6px, env(safe-area-inset-top));
-    --pad-bottom: max(10px, env(safe-area-inset-bottom));
+    --pad-top: max(5px, env(safe-area-inset-top));
+    --pad-bottom: max(8px, env(safe-area-inset-bottom));
     --play-height: calc(100dvh - var(--pad-top) - var(--pad-bottom));
     --board-track: minmax(0, min(53%, var(--play-height)));
-    --trail-track: minmax(0, min(44%, 25rem));
+    --trail-track: minmax(0, min(max(254px, 44%), 25rem));
     display: grid;
     grid-template-areas: 'controls board' 'trail board';
     grid-template-columns: var(--landscape-columns);
     grid-template-rows: auto minmax(0, 1fr);
     justify-content: center;
-    gap: 8px clamp(8px, 1.7vw, 17px);
+    gap: 9px;
     height: 100dvh;
     padding: var(--pad-top) max(8px, env(safe-area-inset-right)) var(--pad-bottom) max(8px, env(safe-area-inset-left));
   }
@@ -234,11 +291,15 @@ ol.install-steps { padding-left: 22px; }
   .brand { gap: 6px; }
   .brand img { width: 34px; height: 34px; border-radius: 10px; }
   .brand h1 { font-size: 21px; }
-  .hud { gap: 4px; }
-  .hud-button, .timer { height: 42px; min-width: 42px; padding-inline: 7px; border-radius: 13px; }
-  .share-button { gap: 4px; font-size: 14px; }
-  .timer { gap: 4px; }
-  .timer strong { font-size: 18px; }
+  .game-header[data-ready] { flex-wrap: wrap; }
+  .game-header[data-ready] .round-actions { flex: 1 0 100%; gap: 6px; }
+  .begin { flex: 1; }
+  .hud { gap: 3px; flex: 1; justify-content: space-between; }
+  .hud-button, .timer { height: 44px; min-width: 44px; padding-inline: 6px; border-radius: 13px; }
+  .share-button { gap: 4px; font-size: .85rem; padding-inline: 4px; }
+  .share-button svg { width: 16px; }
+  .timer { gap: 4px; padding-inline: 4px; justify-content: center; }
+  .timer strong { font-size: 1.05rem; }
   .timer svg { width: 16px; }
   .install-button span { display: none; }
   .board-panel { position: relative; align-self: center; padding: 1px; border-radius: 15px; }
@@ -246,31 +307,79 @@ ol.install-steps { padding-left: 22px; }
   .board-panel:has(.replay-link) { justify-self: center; width: min(100%, calc(var(--play-height) - var(--replay-height))); }
   .letter-board, .loading-board { padding: 2px; border-radius: 13px; }
   .trail-panel { position: relative; display: flex; align-self: start; max-height: 100%; border-radius: 17px; }
-  .trail-art { position: absolute; inset: 0 0 auto auto; width: 46%; height: 60px; border: 0; background-position: 65% 38%; mask-image: linear-gradient(to right, transparent, black); }
-  .trail-body { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 8px 10px; }
+  .trail-art { position: absolute; inset: 0 0 auto auto; width: 42%; height: 54px; border: 0; background-position: 65% 38%; mask-image: linear-gradient(to right, transparent, black); }
+  .trail-body { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 6px 10px 9px; }
   .trail-heading { gap: 6px; }
   .trail-heading h2 { flex: 0 1 auto; font-size: 21px; }
   .count, .trail-toggle { background: #39314c; }
-  .trail-toggle { margin-left: auto; }
-  .trail-body progress { flex: none; margin: 5px 0 0; }
+  .trail-heading .trail-toggle { margin-left: auto; background: #473951cf; }
+  .trail-body progress { flex: none; margin: 3px 0 0; }
   #trail-list:not([hidden]) { display: flex; flex-direction: column; min-height: 0; }
-  .word-chips { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; gap: 5px; margin: 8px 0 5px; padding: 2px; }
-  .word-chips button { min-height: 40px; padding: 5px 7px; font-size: .76rem; }
-  .practice-tip { flex: none; font-size: 11px; }
+  .word-chips { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; gap: 6px; margin-block: 7px; }
+  .word-chips button { min-height: 46px; padding: 5px 9px; font-size: .91rem; }
+  .practice-tip { flex: none; font-size: .85rem; }
   @container (max-width: 395px) { .brand h1 { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; } }
   @container (max-width: 345px) {
     .brand { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
-    .hud { width: 100%; justify-content: space-between; flex-wrap: wrap; }
-    .hud-button { min-width: 36px; }
+    .hud { min-width: 0; }
   }
   @container (max-width: 270px) {
     .timer { padding-inline: 4px; }
     .timer svg { display: none; }
-    .share-button { padding-inline: 5px; }
+    .share-button { padding-inline: 4px; }
   }
 }
-@media (pointer: coarse) {
-  .share-button { min-height: 44px; }
+@media (orientation: landscape) and (max-height: 350px) {
+  .garden {
+    --pad-top: max(4px, env(safe-area-inset-top));
+    --pad-bottom: max(6px, env(safe-area-inset-bottom));
+    --trail-track: minmax(0, min(max(257px, 44%), 25rem));
+    gap: 6px; padding-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right));
+  }
+  .trail-body { padding: 1px 6px 4px; }
+  .trail-art { height: 46px; width: 38%; }
+  .word-chips { gap: 3px 5px; margin: 2px 0 1px; }
+  .word-chips button { padding: 4px 7px; min-height: 44px; font-size: .84rem; gap: 5px; }
+  .word-symbol svg { width: 15px; height: 15px; }
+  .trail-heading h2 { font-size: 1.12rem; }
+  .trail-heading .trail-toggle { border: 0; background: transparent; }
+  .trail-heading .count { font-size: .77rem; padding: 3px 6px; }
+  .trail-body progress { height: 4px; margin: 0; }
+  .practice-tip { font-size: .795rem; line-height: 1.1; font-weight: 700; }
+}
+/* The words are a read-only preview until the first round starts. */
+.garden[data-ready] .practice-tip { display: none; }
+@media (orientation: landscape) and (max-height: 400px) {
+  .garden[data-ready] .word-chips button { min-height: 34px; padding-block: 3px; }
+}
+/* Reserve space for Start round and the preview list. Practice keeps its full targets. */
+@media (orientation: portrait) and (max-width: 700px) {
+  .game-header[data-ready] .brand { flex: 1 1 min-content; }
+  .game-header[data-ready] .round-actions { margin-block-start: 2px; }
+  .garden[data-ready] .game-content { margin-block-start: 8px; gap: 8px; }
+  .garden[data-ready] .word-chips button { min-height: 39px; }
+  .garden[data-ready] .board-panel { justify-self: center; width: min(100%, max(260px, 100dvh - var(--preview-space, 452px))); }
+}
+@media (orientation: portrait) and (max-height: 730px) {
+  .garden[data-ready] .word-chips button { min-height: 32px; padding-block: 3px; }
+  .garden[data-ready] .board-panel { --preview-space: 315px; }
+}
+@media (orientation: portrait) and (max-height: 601px) {
+  .garden[data-ready] .board-panel { --preview-space: 295px; }
+}
+/* A narrow embedded frame cannot fit a board beside the controls. */
+@media (orientation: landscape) and (max-width: 539px) {
+  .garden, .garden[data-board-side='left'] {
+    height: auto;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas: 'controls' 'board' 'trail';
+  }
+  .game-header { flex-wrap: wrap; }
+  .game-header .hud { flex-wrap: wrap; }
+  .game-header .round-actions { flex-wrap: wrap; }
+  .trail-panel { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }

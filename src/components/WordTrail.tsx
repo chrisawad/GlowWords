@@ -27,7 +27,7 @@ export default function WordTrail({ words, total, found, disabled, onPractice }:
             aria-controls="trail-list"><Icon name="list" /></button>
         </div>
         <progress value={found.length} max={total} aria-label="Words found" />
-        <div id="trail-list" hidden={collapsed}>
+        <div id="trail-list" hidden={collapsed} data-compact={words.length === 8 ? true : undefined}>
           <ul className="word-chips">
             {words.map((word, index) => {
               const match = found.find(item => item.word === word.word);
@@ -44,7 +44,7 @@ export default function WordTrail({ words, total, found, disabled, onPractice }:
               );
             })}
           </ul>
-          <p className="practice-tip"><Icon name="sound" />Tap a word to hear it or say it aloud.</p>
+          <p className="practice-tip"><Icon name="sound" /><span>Tap a word to <span className="practice-detail">hear it or </span>practice</span></p>
         </div>
       </div>
     </section>
