@@ -11,7 +11,7 @@ export function createRoundAudio() {
   }
 
   function prepareWin() {
-    // Unlock audio during the player's gesture. Playback waits for the last spoken word.
+    // Unlock audio during the player's gesture, even if spelling delays playback.
     try {
       const Audio = window.AudioContext ?? window.webkitAudioContext;
       context ??= new Audio();
@@ -20,12 +20,8 @@ export function createRoundAudio() {
     } catch { /* The spoken word and visual celebration can still run. */ }
   }
 
-  function found(word: string, onWin?: () => void) {
-    if (!onWin) return speakAndSpellWord(word);
-    speakAndSpellWord(word, () => {
-      onWin();
-      if (context) void win.play(context);
-    });
+  function playWin() {
+    if (context) void win.play(context);
   }
 
   function close() {
@@ -34,7 +30,7 @@ export function createRoundAudio() {
     context = undefined;
   }
 
-  return { prepareWin, found, stop, close };
+  return { prepareWin, playWin, speakAndSpellWord, stop, close };
 }
 
 export function playEndTone() {

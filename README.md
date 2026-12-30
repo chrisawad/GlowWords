@@ -4,6 +4,18 @@
 
 A touch-first word search game for mobile and desktop browsers. Play starts in the letter garden. Open Settings to choose the reading level, timer, word count, and grid size for a new puzzle. The install dialog offers home-screen installation, and the game works offline once the first online visit finishes caching.
 
+Swipe across a word or tap its first and last letters. With a keyboard, use
+the arrow keys to move, Enter or Space to pick each end, and Escape to cancel.
+
+**Learning mode** is on by default at every reading level. With sound on,
+the game reads and spells each word you find. Choose a word in the list to
+pause the timer, hear letters, or practice saying it. Listening to the whole
+word earns 10 seconds. Successful speaking practice earns 20 seconds.
+
+Turn off **Settings → Learning mode** to play with a simple word list and
+no word narration or practice bonuses. The change takes effect immediately
+and is saved in this browser. The sound button still controls game sounds.
+
 ## Run with Docker
 
 Install Docker with Docker Compose for your environment, then make sure the

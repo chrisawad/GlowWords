@@ -15,7 +15,10 @@ import type { Panel } from './game/engine';
 import { useGame } from './hooks/useGame';
 import { useInstall } from './hooks/useInstall';
 import { createRoundAudio, playEndTone } from './services/audio';
-import { hasStartedRound, readBoardSide, readMuted, readSettings, rememberStart, saveBoardSide, saveMuted, saveSettings } from './services/storage';
+import {
+  hasStartedRound, readBoardSide, readLearningMode, readMuted, readSettings,
+  rememberStart, saveBoardSide, saveLearningMode, saveMuted, saveSettings,
+} from './services/storage';
 import type { BoardSide, GameSettings } from './types';
 
 // At short heights the controls share a row with the timer, freeing the full board height.
@@ -31,13 +34,18 @@ interface RoundProps {
   seed?: string;
   boardSide: BoardSide;
   onBoardSideChange: (side: BoardSide) => void;
+  learningMode: boolean;
+  onLearningModeChange: (enabled: boolean) => void;
   muted: boolean;
   toggleSound: () => void;
   newRound: (settings: GameSettings) => void;
   install: ReturnType<typeof useInstall>;
 }
 
-function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, muted, toggleSound, newRound, install }: RoundProps) {
+function Round({
+  settings, waitForStart, seed, boardSide, onBoardSideChange, learningMode, onLearningModeChange,
+  muted, toggleSound, newRound, install,
+}: RoundProps) {
   const { state, send, timeLeft, elapsed } = useGame(settings, waitForStart, seed);
   const { phase, panel, found, puzzle } = state;
   const { installed } = install;
@@ -50,7 +58,7 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
   const won = found.length === total;
   const reviewing = phase === 'reviewing';
   const [finishedSpeaking, setFinishedSpeaking] = useState(false);
-  const spellingLastWord = phase === 'won' && !muted && !finishedSpeaking;
+  const spellingLastWord = phase === 'won' && learningMode && !muted && !finishedSpeaking;
   const showingResult = phase === 'expired' || (phase === 'won' && !spellingLastWord);
   const [audio] = useState(createRoundAudio);
   const lastFound = found.at(-1);
@@ -68,7 +76,15 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
   }, [audio, muted, panel, reviewing]);
 
   const announceWord = useEffectEvent((word: string) => {
-    if (!muted) audio.found(word, won ? () => setFinishedSpeaking(true) : undefined);
+    if (muted) return;
+    if (learningMode) {
+      audio.speakAndSpellWord(word, won ? () => {
+        setFinishedSpeaking(true);
+        audio.playWin();
+      } : undefined);
+    } else if (won) {
+      audio.playWin();
+    }
   });
   const announceTimeout = useEffectEvent(() => {
     if (!muted) playEndTone();
@@ -145,7 +161,7 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
         <WordTrail words={puzzle?.placedWords ?? []} found={found} total={total}
           loading={phase === 'loading'} disabled={ready || reviewing || won || showingResult}
           onBegin={ready ? begin : undefined} onReplay={reviewing ? replay : undefined}
-          onPractice={word => open({ kind: 'practice', word })} />
+          onPractice={learningMode ? word => open({ kind: 'practice', word }) : undefined} />
       </div>
 
       {panel?.kind === 'practice' && (
@@ -158,6 +174,7 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
       )}
       {panel?.kind === 'settings' && (
         <SettingsDialog current={settings} boardSide={boardSide} onBoardSideChange={onBoardSideChange}
+          learningMode={learningMode} onLearningModeChange={onLearningModeChange}
           onStart={newRound} onDismiss={close} />
       )}
       {panel?.kind === 'share-link' && <ShareDialog onDismiss={close} />}
@@ -174,6 +191,7 @@ function initialRound() {
 export default function App() {
   const [round, setRound] = useState(initialRound);
   const [muted, setMuted] = useState(readMuted);
+  const [learningMode, setLearningMode] = useState(readLearningMode);
   const [boardSide, setBoardSide] = useState(readBoardSide);
   const install = useInstall();
 
@@ -186,6 +204,10 @@ export default function App() {
     saveMuted(!muted);
     setMuted(!muted);
   }
+  function changeLearningMode(enabled: boolean) {
+    saveLearningMode(enabled);
+    setLearningMode(enabled);
+  }
   function changeBoardSide(side: BoardSide) {
     saveBoardSide(side);
     setBoardSide(side);
@@ -193,6 +215,7 @@ export default function App() {
 
   return (
     <Round key={round.id} waitForStart={round.waitForStart} settings={round.settings} seed={round.seed} newRound={newRound} boardSide={boardSide}
+      learningMode={learningMode} onLearningModeChange={changeLearningMode}
       onBoardSideChange={changeBoardSide} muted={muted} toggleSound={toggleSound} install={install} />
   );
 }

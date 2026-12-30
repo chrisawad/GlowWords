@@ -3,7 +3,10 @@ import { test } from 'node:test';
 import { linkedChallenge, defaultSettings, isChallenge } from '../src/game/challenge.ts';
 import { cellsBetween, matchSelection } from '../src/game/rules.ts';
 import { startRound, transition } from '../src/game/engine.ts';
-import { readSettings, readMuted, readBoardSide, saveSettings, saveMuted, saveBoardSide } from '../src/services/storage.ts';
+import {
+  readSettings, readMuted, readLearningMode, readBoardSide,
+  saveSettings, saveMuted, saveLearningMode, saveBoardSide,
+} from '../src/services/storage.ts';
 
 const puzzle = {
   grid: [['C','A','T'], ['D','O','G'], ['X','Y','Z']],
@@ -92,14 +95,21 @@ test('existing saved preferences recover from invalid data and denied storage', 
   const challenge = { ageGroup: '13+', duration: 360, wordCount: 14, gridSize: 8 };
   data.set('glowwords.challenge.v1', JSON.stringify(challenge));
   assert.deepEqual(readSettings(), challenge);
+  assert.equal(readLearningMode(), true);
   saveMuted(true);
+  saveLearningMode(false);
   saveBoardSide('left');
   assert.equal(readMuted(), true);
+  assert.equal(readLearningMode(), false);
   assert.equal(readBoardSide(), 'left');
   data.set('glowwords.challenge.v1', '{malformed');
+  data.set('glowwords.learningMode', 'invalid');
+  assert.equal(readLearningMode(), true);
   assert.deepEqual(readSettings(), defaultSettings);
   Object.defineProperty(globalThis, 'localStorage', { get() { throw Error('blocked'); } });
   assert.doesNotThrow(() => saveSettings(challenge));
+  assert.doesNotThrow(() => saveLearningMode(false));
+  assert.equal(readLearningMode(), true);
   assert.deepEqual(readSettings(), defaultSettings);
 });
 

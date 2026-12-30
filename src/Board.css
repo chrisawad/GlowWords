@@ -120,12 +120,12 @@
   width: calc(100% - 2 * var(--grid-pad));
   height: calc(100% - 2 * var(--grid-pad));
 }
-.letter-cell:focus-visible {
+.letter-board[data-pointer-focus] .letter-cell:focus { outline: none; }
+.letter-board:not([data-pointer-focus]) .letter-cell:focus {
   z-index: 3;
-  outline: 3px solid #452695;
-  outline-offset: -2px;
-  background: #efe5ff;
-  border-radius: 26%;
+  outline: 2px solid #452695;
+  outline-offset: 0;
+  border-radius: 50%;
   box-shadow: 0 0 0 2px white;
 }
 .letter-board.miss { animation: shake .28s ease; }
@@ -176,5 +176,10 @@
 }
 @media (forced-colors: active) {
   .letter-cell.found-cell span { text-decoration: underline; }
-  .letter-cell.selecting { outline: 2px solid Highlight; outline-offset: -3px; }
+  .letter-cell.selecting,
+  .letter-board[data-pointer-focus] .letter-cell.selecting:focus {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+    border-radius: 50%;
+  }
 }

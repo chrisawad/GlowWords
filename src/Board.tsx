@@ -17,21 +17,25 @@ interface BoardProps {
 interface Gesture {
   pointerId: number;
   start: Position;
-  pressed: Position;
+  pendingTap?: Position;
   cell: HTMLDivElement;
-  end: Position;
-  secondTap: boolean;
+  downX: number;
+  downY: number;
+  lastEndpoint?: Position;
 }
 
 function positionAt(event: PointerEvent<HTMLDivElement>, drag: Gesture, size: number): Position | null {
   const rect = drag.cell.getBoundingClientRect();
   if (!rect.width || !rect.height) return null;
+  // A small wobble across a tile boundary still counts as a tap.
+  const tolerance = Math.min(8, rect.width / 4);
+  if (!drag.lastEndpoint && Math.hypot(event.clientX - drag.downX, event.clientY - drag.downY) < tolerance) {
+    return drag.start;
+  }
   const dy = (event.clientY - rect.top) / rect.height - .5;
   const dx = (event.clientX - rect.left) / rect.width - .5;
-  // A second tap should choose precisely the letter the player pressed.
-  if (drag.secondTap && Math.abs(dy) < .5 && Math.abs(dx) < .5) return drag.pressed;
-  const point = { row: drag.pressed.row + dy, col: drag.pressed.col + dx };
-  return dragEndpoint(drag.start, point, size, drag.end);
+  const point = { row: drag.start.row + dy, col: drag.start.col + dx };
+  return dragEndpoint(drag.start, point, size, drag.lastEndpoint);
 }
 
 function nextPosition(key: string, { row, col }: Position, size: number): Position | null {
@@ -71,6 +75,7 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
   const grid = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const [focusKey, setFocusKey] = useState(cellKey({ row: 0, col: 0 }));
+  const [pointerFocus, setPointerFocus] = useState(false);
   const [selection, setSelection] = useState<Position[]>([]);
   const [feedback, setFeedback] = useState('');
   const [miss, setMiss] = useState(false);
@@ -124,15 +129,18 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
   const begin = (event: PointerEvent<HTMLDivElement>, position: Position) => {
     if (disabled || event.button !== 0 || gesture.current) return;
     event.preventDefault();
+    // Keep a single tab stop for keyboard users without drawing a focus ring
+    // over the pointer selection on browsers that give script focus :focus-visible.
+    setPointerFocus(true);
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    const start = selection[0] ?? position;
-    const cells = cellsBetween(start, position);
+    // A saved first letter is only the start of a second tap, never a new swipe.
     gesture.current = {
-      pointerId: event.pointerId, start, pressed: position, cell: event.currentTarget,
-      end: cells.at(-1)!, secondTap: selection.length > 0,
+      pointerId: event.pointerId, start: position, pendingTap: selection[0],
+      cell: event.currentTarget, downX: event.clientX, downY: event.clientY,
     };
-    setSelection(cells);
+    setSelection([position]);
+    setFeedback('');
     setMiss(false);
   };
 
@@ -140,10 +148,10 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
     const drag = gesture.current;
     if (disabled || !drag || drag.pointerId !== event.pointerId) return;
     const end = positionAt(event, drag, puzzle.grid.length);
-    if (!end || (end.row === drag.end.row && end.col === drag.end.col)) return;
-    const cells = cellsBetween(drag.start, end);
-    drag.end = cells.at(-1)!;
-    setSelection(cells);
+    const previous = drag.lastEndpoint ?? drag.start;
+    if (!end || (end.row === previous.row && end.col === previous.col)) return;
+    drag.lastEndpoint = end;
+    setSelection(cellsBetween(drag.start, end));
   };
 
   const finish = (event: PointerEvent<HTMLDivElement>) => {
@@ -152,8 +160,8 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
     const end = positionAt(event, drag, puzzle.grid.length);
     if (disabled || !end) return cancel();
     gesture.current = null;
-    const firstTap = !drag.secondTap && cellKey(drag.start) === cellKey(end);
-    choose(firstTap ? undefined : drag.start, end);
+    const tap = !drag.lastEndpoint && cellKey(drag.start) === cellKey(end);
+    choose(tap ? drag.pendingTap : drag.start, end);
   };
 
   const interrupt = (event: PointerEvent<HTMLDivElement>) => {
@@ -161,22 +169,20 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
   };
 
   const onKey = (event: KeyboardEvent, position: Position) => {
-    if (disabled) return;
-    if (event.key === 'Escape') {
-      cancel();
-      return;
-    }
-    if (gesture.current) return;
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      if (!event.repeat) choose(selection[0], position);
-      return;
-    }
+    if (disabled || (gesture.current && event.key !== 'Escape')) return;
     const next = nextPosition(event.key, position, puzzle.grid.length);
-    if (!next) return;
+    const select = event.key === 'Enter' || event.key === ' ';
+    if (!next && !select && event.key !== 'Escape') return;
     event.preventDefault();
-    grid.current?.querySelector<HTMLElement>(`[data-row="${next.row}"][data-col="${next.col}"]`)?.focus();
-    if (selection[0]) setSelection(cellsBetween(selection[0], next));
+    setPointerFocus(false);
+    if (next) {
+      grid.current?.querySelector<HTMLElement>(`[data-row="${next.row}"][data-col="${next.col}"]`)?.focus();
+      if (selection[0]) setSelection(cellsBetween(selection[0], next));
+    } else if (select) {
+      if (!event.repeat) choose(selection[0], position);
+    } else {
+      cancel();
+    }
   };
 
   const selectedKeys = new Set(selection.map(cellKey));
@@ -188,12 +194,18 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
     <div
       ref={grid}
       className={`letter-board ${miss ? 'miss' : ''}`}
+      data-pointer-focus={pointerFocus || undefined}
       style={{ '--grid-size': puzzle.grid.length } as CSSProperties}
       onPointerMove={move}
       onPointerUp={finish}
       onPointerCancel={interrupt}
       onLostPointerCapture={interrupt}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) cancel(); }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setPointerFocus(false);
+          cancel();
+        }
+      }}
       onContextMenu={event => event.preventDefault()}
       role="grid"
       aria-label="Word search letter grid"

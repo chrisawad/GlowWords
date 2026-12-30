@@ -8,6 +8,8 @@ interface SettingsProps {
   current: GameSettings;
   boardSide: BoardSide;
   onBoardSideChange: (side: BoardSide) => void;
+  learningMode: boolean;
+  onLearningModeChange: (enabled: boolean) => void;
   onStart: (settings: GameSettings) => void;
   onDismiss: () => void;
 }
@@ -33,7 +35,9 @@ function LayoutPreview({ side }: { side: BoardSide }) {
   );
 }
 
-export default function SettingsDialog({ current, boardSide, onBoardSideChange, onStart, onDismiss }: SettingsProps) {
+export default function SettingsDialog({
+  current, boardSide, onBoardSideChange, learningMode, onLearningModeChange, onStart, onDismiss,
+}: SettingsProps) {
   const [draft, setDraft] = useState(current);
   return <Modal titleId="settings-title" className="puzzle-options" onDismiss={onDismiss}>
     <button type="button" className="dialog-close" onClick={onDismiss} aria-label="Close settings"><Icon name="close" /></button>
@@ -42,23 +46,32 @@ export default function SettingsDialog({ current, boardSide, onBoardSideChange, 
       <h2 id="settings-title">Puzzle settings</h2>
     </div>
     <form onSubmit={event => { event.preventDefault(); if (isChallenge(draft)) onStart(draft); }}>
-      <fieldset className="board-side-setting" aria-describedby="side-hint">
-        <legend>Landscape board side</legend>
-        <span id="side-hint">Changes immediately</span>
-        <div className="side-choices">
-          {(['left', 'right'] as const).map(side => (
-            <label key={side}>
-              <input type="radio" name="board-side" value={side} checked={boardSide === side}
-                onChange={() => onBoardSideChange(side)} />
-              <span className="side-choice">
-                <LayoutPreview side={side} />
-                <span>{side === 'left' ? 'Left' : 'Right'}</span>
-                <span className="side-check"><Icon name="check" /></span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div className="play-options">
+        <button type="button" role="switch" aria-checked={learningMode} className="learning-setting"
+          aria-labelledby="learning-title" aria-describedby="learning-hint"
+          onClick={() => onLearningModeChange(!learningMode)}>
+          <span id="learning-title">Learning mode</span>
+          <span id="learning-hint">Hear words spelled out. Practice for bonus time.</span>
+          <span className="learning-switch" aria-hidden="true">{learningMode ? 'On' : 'Off'}</span>
+        </button>
+        <fieldset className="board-side-setting" aria-describedby="side-hint">
+          <legend>Landscape board side</legend>
+          <span id="side-hint">Changes immediately</span>
+          <div className="side-choices">
+            {(['left', 'right'] as const).map(side => (
+              <label key={side}>
+                <input type="radio" name="board-side" value={side} checked={boardSide === side}
+                  onChange={() => onBoardSideChange(side)} />
+                <span className="side-choice">
+                  <LayoutPreview side={side} />
+                  <span>{side === 'left' ? 'Left' : 'Right'}</span>
+                  <span className="side-check"><Icon name="check" /></span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
       <fieldset className="next-puzzle">
         <legend>Next puzzle</legend>
         <div className="setting-field">

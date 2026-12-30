@@ -82,7 +82,7 @@
   scroll-snap-align: start;
 }
 .word-chips li:last-child { scroll-snap-align: end; }
-.word-chips button {
+.word-chip {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -101,6 +101,7 @@
 }
 .word-chips button:enabled:hover { background: #625375; }
 .word-chips button:focus-visible, .word-chips:focus-visible { outline: 3px solid #ffda88; outline-offset: -4px; }
+span.word-chip, .word-chip:disabled:not(.found-word) { justify-content: center; }
 .word-chips .found-word {
   color: #e1d8ec;
   border-color: color-mix(in srgb, var(--chip-color) 78%, #3d3350);
@@ -108,8 +109,7 @@
   box-shadow: none;
   font-weight: 760;
 }
-.word-chips button:disabled:not(.found-word), .skeleton {
-  justify-content: center;
+.word-chip:not(:enabled, .found-word), .skeleton {
   border: 1px solid #6d5f80;
   color: #fff5e3;
   background: #2e2541a8;
@@ -145,8 +145,8 @@
   .pointer-tip { display: none; }
   .touch-tip { display: inline; }
 }
-.garden:has(.letter-cell:focus-visible) .tip-default { display: none; }
-.garden:has(.letter-cell:focus-visible) .tip-keys { display: inline; }
+.garden:has(.letter-board:not([data-pointer-focus]):focus-within) .tip-default { display: none; }
+.garden:has(.letter-board:not([data-pointer-focus]):focus-within) .tip-keys { display: inline; }
 .begin, .replay-link {
   display: flex;
   align-items: center;
@@ -173,7 +173,7 @@
   --list-space: 12px;
   --chip-size: .86rem;
 }
-[data-many] .word-chips button { padding-inline: 6px; gap: 5px; letter-spacing: -.01em; }
+[data-many] .word-chip { padding-inline: 6px; gap: 5px; letter-spacing: -.01em; }
 [data-many] .word-symbol { width: 18px; height: 18px; }
 [data-many] .practice-tip { font-size: .88rem; }
 @media (orientation: landscape) and (min-height: 641px) and (max-height: 810px) {
@@ -187,12 +187,12 @@
 @container trail (max-width: 355px) {
   .trail-heading h2 { font-size: 1.36rem; }
   .count { font-size: .84rem; }
-  .word-chips button { gap: 5px; padding-inline: 7px; }
+  .word-chip { gap: 5px; padding-inline: 7px; }
   .practice-tip { font-size: .875rem; }
 }
 @container trail (max-width: 320px) {
   .count span { display: none; }
-  .word-chips button { padding-inline: 5px; gap: 4px; font-size: .84rem; }
+  .word-chip { padding-inline: 5px; gap: 4px; font-size: .84rem; }
   .word-symbol { width: 17px; height: 17px; }
 }
 
@@ -221,7 +221,7 @@
   .count span { display: none; }
   .segments { gap: 3px; margin-top: 6px; }
   .segments i { height: 6px; }
-  .word-chips button { padding-inline: 10px; gap: 8px; border-radius: 12px; }
+  .word-chip { padding-inline: 10px; gap: 8px; border-radius: 12px; }
   .word-symbol { width: 20px; height: 20px; }
   .practice-tip { font-size: .88rem; line-height: 1.16; }
   .tip-default { gap: 6px; }
@@ -237,7 +237,7 @@
   [data-many] .trail-body { padding-block: 5px 6px; }
   [data-many] .segments { margin-top: 4px; }
   [data-many] .segments i { height: 4px; }
-  [data-many] .word-chips button { padding-inline: 5px; gap: 4px; }
+  [data-many] .word-chip { padding-inline: 5px; gap: 4px; }
   [data-many] .word-symbol { width: 16px; height: 16px; }
   [data-many] :is(.practice-tip, .scroll-note) { font-size: .795rem; }
 }
@@ -249,14 +249,14 @@
   [data-many] .trail-panel { --row-height: clamp(38px, (100dvh - 604px) / 6, 44px); }
   [data-many][data-phase="ready"] .trail-panel { --row-height: 31px; }
   @container trail (max-width: 359px) {
-    [data-many] .word-chips button { font-size: .775rem; gap: 3px; padding-inline: 4px; letter-spacing: -.022em; }
+    [data-many] .word-chip { font-size: .775rem; gap: 3px; padding-inline: 4px; letter-spacing: -.022em; }
     [data-many] .word-symbol { width: 13px; height: 13px; }
   }
   @container trail (min-width: 530px) {
     .word-chips { --columns: 4; }
     [data-many] .word-chips { --columns: 3; }
     .count span { display: inline; }
-    .word-chips button { padding-inline: 7px; gap: 6px; }
+    .word-chip { padding-inline: 7px; gap: 6px; }
   }
 }
 @media (orientation: portrait) and (max-height: 810px),
@@ -277,7 +277,7 @@
   .segments { margin-top: 1px; }
   .segments i { height: 4px; }
   [data-words="6"] .word-chips { --columns: 3; }
-  [data-words="6"] .word-chips button { padding-inline: 4px; font-size: .84rem; gap: 4px; }
+  [data-words="6"] .word-chip { padding-inline: 4px; font-size: .84rem; gap: 4px; }
   [data-words="6"] .word-symbol { width: 16px; height: 16px; }
   /* Eight words leave a free ninth slot for the hint. All other lists flow normally. */
   .trail-list[data-compact] {
@@ -304,7 +304,7 @@
   [data-compact] :is(.practice-tip, .scroll-note) { font: inherit; color: inherit; text-align: center; }
   [data-compact] :is(.pointer-tip, .touch-tip, .tip-default svg) { display: none; }
   [data-compact] .short-tip { display: inline; }
-  [data-compact] .word-chips button { padding: 3px; font-size: .76rem; gap: 3px; letter-spacing: -.02em; border-radius: 10px; }
+  [data-compact] .word-chip { padding: 3px; font-size: .76rem; gap: 3px; letter-spacing: -.02em; border-radius: 10px; }
   [data-compact] .word-symbol { width: 15px; height: 15px; }
   [data-phase="ready"] .trail-panel { --row-height: 28px; --chip-gap: 4px; }
   [data-phase="reviewing"] .trail-panel { --row-height: 28px; }
@@ -343,17 +343,17 @@
     .count { font-size: .815rem; }
     .trail-heading h2 { font-size: 1.12rem; }
     .trail-art { width: 33%; }
-    .word-chips button { font-size: .84rem; padding-inline: 5px; gap: 4px; }
+    .word-chip { font-size: .84rem; padding-inline: 5px; gap: 4px; }
     .word-symbol { width: 16px; height: 16px; }
     .practice-tip { font-size: .795rem; }
-    [data-many] .word-chips button { font-size: .78rem; }
+    [data-many] .word-chip { font-size: .78rem; }
     [data-many] .word-symbol { width: 14px; height: 14px; }
   }
   @container trail (max-width: 285px) {
     .practice-tip svg { display: none; }
     .practice-tip :is(.touch-tip, .pointer-tip) { display: none; }
     .practice-tip .short-tip { display: inline; }
-    .word-chips button { font-size: .81rem; }
+    .word-chip { font-size: .81rem; }
   }
 }
 @media (orientation: landscape) and (max-height: 375px) {
@@ -373,7 +373,7 @@
   .scroll-note { font-size: .77rem; line-height: 1; }
   .scroll-note svg { height: 14px; }
   [data-phase="ready"] .trail-panel, [data-phase="reviewing"] .trail-panel { --row-height: 28px; --chip-gap: 3px; }
-  [data-phase="ready"] .word-chips button { padding-block: 2px; font-size: .82rem; }
+  [data-phase="ready"] .word-chip { padding-block: 2px; font-size: .82rem; }
   .begin { margin-top: 3px; }
 }
 @media (orientation: portrait) and (min-height: 731px) {
@@ -410,24 +410,24 @@
     --rows: round(up, var(--word-count) / var(--columns), 1);
     flex-basis: calc(var(--rows) * 36px - var(--chip-gap));
   }
-  [data-many] .word-chips button { padding-block: 3px; border-radius: 10px; }
+  [data-many] .word-chip { padding-block: 3px; border-radius: 10px; }
   [data-many] .scroll-note { min-height: 17px; }
   [data-many] .begin { margin-top: 5px; }
   @container trail (min-width: 403px) {
     [data-many] .word-window { --columns: 3; }
     /* The longest pair fills the first row, then four rows of three. */
     [data-words="14"] .word-chips li:nth-child(-n+2) { --columns: 2; }
-    [data-many] .word-chips button { font-size: .79rem; padding-inline: 4px; gap: 3px; }
+    [data-many] .word-chip { font-size: .79rem; padding-inline: 4px; gap: 3px; }
     [data-many] .word-symbol { width: 15px; height: 15px; }
   }
   @container trail (max-width: 300px) {
-    [data-many] .word-chips button { font-size: .75rem; letter-spacing: -.026em; padding-inline: 2px; gap: 2px; }
+    [data-many] .word-chip { font-size: .75rem; letter-spacing: -.026em; padding-inline: 2px; gap: 2px; }
     [data-many] .word-symbol { width: 12px; height: 12px; }
   }
   @container trail (max-width: 285px) {
     [data-many] .word-chips { --row-height: 24px; --chip-gap: 2px; }
     [data-many] .trail-body { padding: 2px 4px 4px; }
-    [data-many] .word-chips button { letter-spacing: -.032em; }
+    [data-many] .word-chip { letter-spacing: -.032em; }
     [data-many] .word-symbol { width: 11px; height: 11px; }
     [data-many] .word-window { margin-block: 3px; }
   }
@@ -440,7 +440,7 @@
   .trail-heading h2 { font-size: .94rem; }
   .trail-heading .count { font-size: .76rem; }
   .trail-art { display: none; }
-  .word-chips button { padding: 10px; font-size: .93rem; }
+  .word-chip { padding: 10px; font-size: .93rem; }
   .garden .practice-tip, .garden .scroll-note { font-size: .76rem; }
   .garden[data-many] .word-window { --columns: 1; flex-basis: auto; }
   .garden[data-many] .word-chips li { --columns: 1; }
@@ -460,7 +460,7 @@
   @container trail (max-width: 10rem) {
     .scroll-detail { display: none; }
   }
-  .garden .word-chips button { font-size: .83rem; padding-block: 6px; }
+  .garden .word-chip { font-size: .83rem; padding-block: 6px; }
 }
 @media (forced-colors: active) {
   .segments i { border: 1px solid CanvasText; }

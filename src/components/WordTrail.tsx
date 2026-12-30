@@ -11,7 +11,7 @@ interface TrailProps {
   disabled: boolean;
   onBegin?: (event: MouseEvent<HTMLButtonElement>) => void;
   onReplay?: () => void;
-  onPractice: (word: PlacedWord) => void;
+  onPractice?: (word: PlacedWord) => void;
 }
 
 // The last row can move even if the list's own height stays fixed (font load, rotation).
@@ -60,7 +60,7 @@ function useListOverflow(wordCount: number) {
 
 export default function WordTrail({ words, total, found, loading, disabled, onBegin, onReplay, onPractice }: TrailProps) {
   const { list, direction } = useListOverflow(words.length);
-  const showGesture = !found.length;
+  const showGesture = !onPractice || !found.length;
   const compact = words.length === 8 && words.every(({ word }) => word.length <= 7);
 
   return (
@@ -78,21 +78,23 @@ export default function WordTrail({ words, total, found, loading, disabled, onBe
         <div className="trail-list" data-compact={compact || undefined}>
           <div className="word-window" style={{ '--word-count': total } as CSSProperties}>
             <ul className="word-chips" ref={list}
-              tabIndex={direction && disabled ? 0 : undefined} aria-label="Puzzle words">
+              tabIndex={direction && (disabled || !onPractice) ? 0 : undefined} aria-label="Puzzle words">
               {loading && Array.from({ length: total }, (_, index) => <li key={index} className="skeleton" aria-hidden="true" />)}
               {words.map(word => {
                 const match = found.find(item => item.word === word.word);
                 const label = word.word.toLowerCase() + (match ? ', found' : '');
+                const chip = match ? 'word-chip found-word' : 'word-chip';
+                const content = <>
+                  {match ? <span className="word-symbol" role="img" aria-label="Found"><Icon name="check" /></span>
+                    : onPractice && !disabled && <span className="word-symbol"><Icon name="sound" /></span>}
+                  {word.word}
+                </>;
                 return (
-                  <li key={word.word}>
-                    <button className={match ? 'found-word' : ''} disabled={disabled}
-                      style={match ? { '--chip-color': match.color } as CSSProperties : undefined}
-                      onClick={() => onPractice(word)} aria-label={disabled ? label : `Pause and practice ${label}`}>
-                      {(match || !disabled) && <span className="word-symbol" aria-hidden="true">
-                        <Icon name={match ? 'check' : 'sound'} />
-                      </span>}
-                      {word.word}
-                    </button>
+                  <li key={word.word} style={match ? { '--chip-color': match.color } as CSSProperties : undefined}>
+                    {onPractice ? (
+                      <button className={chip} disabled={disabled} onClick={() => onPractice(word)}
+                        aria-label={disabled ? label : `Pause and practice ${label}`}>{content}</button>
+                    ) : <span className={chip}>{content}</span>}
                   </li>
                 );
               })}

@@ -43,8 +43,8 @@ async function wordMoves(page) {
       const box = cell.getBoundingClientRect();
       return [box.x + box.width / 2, box.y + box.height / 2];
     };
-    return [...document.querySelectorAll('.word-chips button')].map(button => {
-      const word = button.textContent.trim();
+    return [...document.querySelectorAll('.word-chips li')].map(item => {
+      const word = item.textContent.trim();
       for (const cell of cells) {
         for (const dr of [-1, 0, 1]) for (const dc of [-1, 0, 1]) {
           if (!dr && !dc) continue;
@@ -106,6 +106,102 @@ test('settings and practice pause the current puzzle, and new settings survive r
   await page.clock.runFor(61000);
   await page.getByRole('heading', { name: 'Time’s up!' }).waitFor();
   assert.equal(await page.locator('.win-confetti').count(), 0);
+});
+
+test('Learning mode starts on, changes during play, and remembers the choice across puzzles', async t => {
+  const { page } = await openPuzzle(t, {
+    url: base + '?puzzle=garden&age=13%2B', viewport: { width: 390, height: 844 },
+    hasTouch: true, isMobile: true, mockClock: true,
+  });
+  await page.evaluate(() => {
+    window.spoken = [];
+    speechSynthesis.speak = part => window.spoken.push(part.text);
+  });
+  const settings = page.getByRole('button', { name: 'Settings', exact: true });
+  const learning = page.getByRole('switch', { name: 'Learning mode' });
+  const practice = page.getByRole('button', { name: /^Pause and practice/ });
+  const board = page.getByRole('grid');
+  const grid = await board.textContent();
+  const words = await page.locator('.word-chips li').allTextContents();
+  const moves = await wordMoves(page);
+  const pick = async index => {
+    for (const point of moves[index]) await page.touchscreen.tap(...point);
+    await page.locator('.found-word').nth(index).waitFor();
+  };
+  assert.equal(await practice.count(), 14);
+  await pick(0);
+  await page.waitForFunction(() => window.spoken.length > 0);
+  const firstWord = await page.evaluate(() => window.spoken);
+  assert.deepEqual(firstWord, [words[0].toLowerCase(), ...words[0], words[0].toLowerCase()]);
+  await settings.tap();
+  assert.ok(await learning.isChecked());
+  const time = await page.locator('.timer').textContent();
+  await learning.tap();
+  assert.ok(!await learning.isChecked());
+  await page.clock.runFor(2000);
+  assert.equal(await page.locator('.timer').textContent(), time);
+  await page.getByRole('button', { name: 'Back to current puzzle' }).tap();
+  assert.equal(await board.textContent(), grid);
+  assert.equal(await page.locator('.found-word').count(), 1);
+  assert.deepEqual(await page.locator('.word-chips li').allTextContents(), words);
+  assert.equal(await page.locator('.word-chips button, .word-chip:not(.found-word) svg').count(), 0);
+  assert.doesNotMatch(await page.locator('.practice-tip').textContent(), /practice/i);
+  await page.locator('.word-chip').first().tap();
+  assert.equal(await page.locator('dialog').count(), 0);
+  await pick(1);
+  assert.deepEqual(await page.evaluate(() => window.spoken), firstWord);
+  assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '2');
+  assert.ok(await page.getByRole('button', { name: 'Turn sound off' }).isVisible());
+
+  await settings.tap();
+  await page.getByLabel('Reading level').selectOption('5-6');
+  await page.getByRole('button', { name: 'Start new puzzle' }).tap();
+  await page.locator('[data-size="8"] .word-chip').first().waitFor();
+  assert.equal(await practice.count(), 0);
+  await page.reload();
+  await page.locator('.word-chip').first().waitFor();
+  assert.equal(await practice.count(), 0);
+  await settings.tap();
+  assert.ok(!await learning.isChecked());
+  await learning.focus();
+  await page.keyboard.press('Space');
+  assert.ok(await learning.isChecked());
+  await page.keyboard.press('Escape');
+  await practice.first().tap();
+  await page.locator('.practice-listen').tap();
+  assert.match(await page.locator('.practice-return').innerText(), /\+10 seconds/);
+  await page.locator('.practice-return').tap();
+  await page.reload();
+  await practice.first().waitFor();
+});
+
+async function trackWordAndWinAudio(page) {
+  await page.evaluate(() => {
+    window.voices = 0;
+    window.trumpets = 0;
+    window.spoken = [];
+    Object.defineProperty(speechSynthesis, 'speaking', { value: true });
+    speechSynthesis.speak = utterance => window.spoken.push(utterance);
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) { window.voices++; return start.apply(this, args); };
+    const tone = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args) { window.trumpets++; return tone.apply(this, args); };
+  });
+}
+
+test('with Learning mode off the win plays immediately without reading or spelling words', async t => {
+  const { page } = await openPuzzle(t, {
+    beforeVisit: () => localStorage.setItem('glowwords.learningMode', 'false'),
+  });
+  await trackWordAndWinAudio(page);
+  await solve(page);
+  await page.getByRole('dialog', { name: 'You found every word!' }).waitFor({ timeout: 3000 });
+  await page.waitForFunction(() => window.voices === 1 && window.trumpets > 0);
+  assert.deepEqual(await page.evaluate(() => window.spoken), []);
+  assert.equal(await page.locator('.found-word').count(), 8);
+  await page.locator('.show-board').click();
+  await page.locator('.replay-link').waitFor();
+  assert.equal(await page.locator('.word-chips button').count(), 0);
 });
 
 test('sharing the public game link pauses the puzzle until the native sheet closes', async t => {
@@ -176,17 +272,7 @@ test('sharing without a system sheet supports clipboard and manual copying', asy
 
 test('the celebration waits for the final word, spelling and repetition, then plays once', async t => {
   const { page } = await openPuzzle(t, { mockClock: true });
-  await page.evaluate(() => {
-    window.voices = 0;
-    window.trumpets = 0;
-    window.spoken = [];
-    Object.defineProperty(speechSynthesis, 'speaking', { value: true });
-    speechSynthesis.speak = utterance => window.spoken.push(utterance);
-    const start = AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start = function (...args) { window.voices++; return start.apply(this, args); };
-    const tone = OscillatorNode.prototype.start;
-    OscillatorNode.prototype.start = function (...args) { window.trumpets++; return tone.apply(this, args); };
-  });
+  await trackWordAndWinAudio(page);
   const words = await page.locator('.word-chips button').allTextContents();
   await solve(page);
   const expectedSpeech = words.flatMap(word => [word.toLowerCase(), ...word, word.toLowerCase()]);
@@ -398,7 +484,8 @@ test('visual layout choices, challenge fields and actions all fit on small devic
   assert.equal(await sides.locator('svg.layout-preview').count(), 2);
   assert.ok(await sides.getByRole('radio', { name: 'Right' }).isChecked());
   await page.evaluate(() => document.fonts.ready);
-  for (const [width, height] of [[390, 844], [844, 390], [568, 320], [320, 568], [1440, 900]]) {
+  assert.ok(await dialog.getByRole('switch', { name: 'Learning mode' }).isChecked());
+  for (const [width, height] of [[390, 844], [844, 390], [568, 320], [320, 568], [640, 360], [360, 640], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     assert.ok(await dialog.evaluate(modal => {
       const bounds = modal.getBoundingClientRect();
@@ -1191,11 +1278,49 @@ test('a single grid tab stop supports arrow movement, Escape and word selection'
   assert.equal(await tabbable.count(), 1);
 });
 
-test('a drifting touch previews and scores the same word, while taps stay exact', async t => {
-  const { page, context } = await openPuzzle(t, {
-    url: base + '#puzzle=garden', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
-    reducedMotion: 'reduce', beforeVisit: () => localStorage.setItem('glowwords.muted', 'true'),
+test('a returning touch player can tap both ends and switch to keys on the same board', async t => {
+  const { page } = await openPuzzle(t, {
+    url: base + '#puzzle=garden', viewport: { width: 444, height: 817 }, isMobile: true, hasTouch: true,
+    start: false, beforeVisit: () => localStorage.setItem('glowwords.firstRoundStarted', 'true'),
   });
+  const first = page.locator('[data-row="7"][data-col="2"]');
+  const last = page.locator('[data-row="2"][data-col="7"]');
+  const focused = page.locator('.letter-cell:focus');
+  const selected = page.locator('.letter-cell[aria-selected="true"]');
+  const keys = page.locator('.tip-keys');
+  const ring = () => focused.evaluate(cell => getComputedStyle(cell).outlineStyle);
+  await first.tap();
+  assert.equal(await selected.textContent(), 'T');
+  assert.equal(await ring(), 'none');
+  assert.ok(await page.locator('.touch-tip').isVisible());
+  assert.ok(await keys.isHidden());
+  await last.tap();
+  assert.deepEqual(await page.locator('.found-word').allTextContents(), ['TURTLE']);
+  assert.equal(await selected.count(), 0);
+  assert.equal(await ring(), 'none');
+
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await keys.isVisible());
+  assert.equal(await ring(), 'solid');
+  assert.equal(await focused.evaluate(cell => getComputedStyle(cell).borderRadius), '50%');
+  await page.keyboard.press('Space');
+  assert.equal(await selected.count(), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await selected.count(), 0);
+  // Tapping the already focused cell does not fire a new focus event.
+  await focused.tap();
+  assert.equal(await ring(), 'none');
+  assert.ok(await keys.isHidden());
+  await focused.tap();
+  assert.equal(await selected.count(), 0);
+  assert.equal(await ring(), 'none');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.equal(await ring(), 'solid');
+  assert.ok(await keys.isVisible());
+});
+
+async function touchBoard(page, context) {
   await page.evaluate(() => document.fonts.ready);
   const client = await context.newCDPSession(page);
   const first = await page.getByRole('gridcell').first().boundingBox();
@@ -1203,6 +1328,43 @@ test('a drifting touch previews and scores the same word, while taps stay exact'
     x: first.x + first.width * (col + .5), y: first.y + first.height * (row + .5),
   });
   const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
+  return { point, touch };
+}
+
+test('a new swipe ignores a pending tap and returning to its start leaves no pending letter', async t => {
+  const { page, context } = await openPuzzle(t, {
+    url: base + '#puzzle=garden', viewport: { width: 444, height: 817 }, isMobile: true, hasTouch: true,
+  });
+  const { point, touch } = await touchBoard(page, context);
+  const preview = page.locator('.move-feedback');
+  await touch('touchStart', point(7, 2));
+  await touch('touchEnd');
+  assert.equal(await preview.textContent(), 'T');
+  // This used to draw TUDLDPV one row above the user's finger.
+  await touch('touchStart', point(8, 3));
+  await preview.filter({ hasText: /^M$/ }).waitFor();
+  await touch('touchMove', point(8, 5));
+  await preview.filter({ hasText: /^MON$/ }).waitFor();
+  await touch('touchMove', point(8, 8));
+  await preview.filter({ hasText: /^MONKEY$/ }).waitFor();
+  await touch('touchEnd');
+  assert.deepEqual(await page.locator('.found-word').allTextContents(), ['MONKEY']);
+
+  await touch('touchStart', point(7, 2));
+  await touch('touchMove', point(5, 4));
+  await preview.filter({ hasText: /^TUR$/ }).waitFor();
+  await touch('touchMove', point(7, 2));
+  await touch('touchEnd');
+  await preview.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('[aria-selected="true"]').count(), 0);
+});
+
+test('a drifting touch previews and scores the same word, while taps stay exact', async t => {
+  const { page, context } = await openPuzzle(t, {
+    url: base + '#puzzle=garden', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+    reducedMotion: 'reduce', beforeVisit: () => localStorage.setItem('glowwords.muted', 'true'),
+  });
+  const { point, touch } = await touchBoard(page, context);
   const selected = page.locator('.letter-cell[aria-selected="true"]');
   const preview = page.locator('.move-feedback');
   // TURTLE runs up and to the right. The second tap misses its last letter.
@@ -1244,6 +1406,8 @@ test('the board accepts two taps and the final pointer release without a matchin
   await page.touchscreen.tap(...last);
   assert.equal(await page.locator('.found-word').count(), 1);
 
+  // A fast drag must also supersede a previously tapped letter.
+  await page.touchscreen.tap(...first);
   const client = await page.context().newCDPSession(page);
   await page.mouse.move(...start);
   await client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: start[0], y: start[1], button: 'left', buttons: 1, clickCount: 1 });
