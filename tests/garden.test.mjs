@@ -1141,6 +1141,7 @@ test('an 8 by 8 master puzzle has 14 playable words after saving and reloading',
   await page.waitForFunction(() => document.querySelectorAll('[data-cell]').length === 64);
   assert.equal(await page.locator('.word-chips button').count(), 14);
   await page.reload();
+  await page.getByRole('gridcell').first().waitFor();
   assert.equal(await page.locator('dialog.install-dialog[open]').count(), 0);
   assert.equal(await page.getByRole('gridcell').count(), 64);
   assert.equal((await wordMoves(page)).length, 14);
