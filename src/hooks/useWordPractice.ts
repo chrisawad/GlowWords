@@ -62,8 +62,8 @@ export function useWordPractice(word: string, acceptedTranscriptions: string[], 
       if (signal.aborted) return;
       controller.abort();
       const message = error instanceof DOMException && error.name === 'NotAllowedError'
-        ? 'Allow microphone access in your browser, then try again.'
-        : 'Check that a microphone is connected, then try again.';
+        ? 'You can still listen. To speak, allow microphone access and try again.'
+        : 'You can still listen. Check that a microphone is connected and try again.';
       setState({ status: 'unavailable', message });
     }
   };

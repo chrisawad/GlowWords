@@ -64,7 +64,7 @@ export function listenForWord(
   };
   recognition.onerror = event => {
     if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-      finish({ status: 'unavailable', message: 'Check microphone and speech permissions in your browser, then try again.' });
+      finish({ status: 'unavailable', message: 'You can still listen. Check microphone and speech permissions in your browser, then try again.' });
     } else {
       finish({ status: 'retry', heard: '' });
     }

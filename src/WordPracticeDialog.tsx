@@ -25,7 +25,7 @@ function practiceMessage(state: PracticeState, word: string, canUseMic: boolean)
         ? `I heard “${state.heard}”. Let’s try once more!`
         : 'I didn’t catch that. Let’s try once more!';
     case 'unavailable': return state.message ?? 'The microphone is unavailable. You can listen or try again.';
-    default: return 'Tap a letter to hear it, or practice the whole word.';
+    default: return 'Tap a letter to hear it, or try the whole word.';
   }
 }
 
@@ -35,12 +35,13 @@ export default function WordPracticeDialog({ word, acceptedTranscriptions, muted
     readWord, readLetter, tryWord, stopRecording, confirmRecording, returnToGame,
   } = useWordPractice(word, acceptedTranscriptions, muted, onComplete);
   const { status } = state;
+  const longWord = word.length >= 9;
 
   return (
     <Modal
       titleId="practice-title"
       descriptionId="practice-message"
-      className={`practice-card ${status === 'success' ? 'practice-success' : ''}`}
+      className={`practice-card ${status === 'success' ? 'practice-success' : ''} ${longWord ? 'long-word' : ''}`}
       onDismiss={returnToGame}
     >
       {status === 'success' && (
@@ -51,7 +52,7 @@ export default function WordPracticeDialog({ word, acceptedTranscriptions, muted
 
       {status !== 'success' && (
         <button className="practice-close" type="button" onClick={returnToGame} aria-label="Return to game">
-          ×
+          <Icon name="close" />
         </button>
       )}
 
@@ -59,10 +60,10 @@ export default function WordPracticeDialog({ word, acceptedTranscriptions, muted
         {status === 'success' ? '🎉' : status === 'preparing' ? '⏳' : status === 'listening' || status === 'recording' ? '👂' : '✨'}
       </div>
       <span className="practice-eyebrow">
-        {status === 'success' ? 'Super speaking!' : 'Word practice'}
+        {status === 'success' ? 'Super speaking!' : <><Icon name="pause" />{longWord && 'Word practice · '}Timer paused</>}
       </span>
       <h2 id="practice-title">
-        {status === 'success' ? 'You said it!' : 'Let’s explore this word'}
+        {status === 'success' ? 'You said it!' : longWord ? word : 'Word practice'}
       </h2>
 
       {status === 'success' ? (
@@ -100,7 +101,7 @@ export default function WordPracticeDialog({ word, acceptedTranscriptions, muted
 
           <div className="practice-actions">
             <button className="practice-listen" type="button" onClick={readWord} disabled={micActive}>
-              <span aria-hidden="true">🔊</span>
+              <span aria-hidden="true"><Icon name="sound" /></span>
               <span><strong>Hear the word</strong><small>Listen and say it out loud</small></span>
             </button>
 
@@ -120,7 +121,7 @@ export default function WordPracticeDialog({ word, acceptedTranscriptions, muted
           </div>
 
           <button className="practice-return" type="button" onClick={returnToGame}>
-            Return to game{practicedByListening ? ' · +10 seconds' : ''}
+            <Icon name="arrow" />Return to game{practicedByListening ? ' · +10 seconds' : ''}
           </button>
         </>
       )}

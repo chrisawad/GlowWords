@@ -1,0 +1,469 @@
+.trail-panel {
+  --trail-pad: clamp(14px, 2.15dvh, 22px);
+  --row-height: clamp(44px, 6.6dvh, 67px);
+  --chip-gap: clamp(6px, 1.15dvh, 12px);
+  --chip-size: clamp(1rem, 1.23vw, 1.16rem);
+  --columns: 2;
+  --list-space: clamp(14px, 2.15dvh, 24px);
+  --art-height: clamp(112px, 22dvh, 224px);
+  grid-area: trail;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(var(--play-height) - var(--header-gap) - 52px);
+  overflow: hidden;
+  isolation: isolate;
+  container: trail / inline-size;
+  border: 1px solid #8c7aa5;
+  border-radius: var(--panel-radius);
+  background: linear-gradient(165deg, #43365e, #362e4b 72%);
+  box-shadow: 0 4px #17132a, 0 16px 36px #0d092438;
+}
+.trail-art {
+  flex: 0 0 var(--art-height);
+  background: linear-gradient(0deg, #40345891, transparent 19%), #392f58 url('/assets/letter-garden.webp') 50% 48% / cover;
+  pointer-events: none;
+}
+.trail-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--trail-pad);
+}
+.segments, .count, .tip-default, .scroll-note { display: flex; align-items: center; }
+.trail-heading { flex: none; }
+.trail-heading h2 { color: #fff2d3; font: 570 clamp(24px, 2.15vw, 32px)/1.06 var(--display); letter-spacing: -.018em; }
+.count {
+  gap: 4px;
+  margin-left: 5px;
+  color: #ffe0a4;
+  font-size: .96rem;
+  font-weight: 860;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+.segments { gap: 5px; margin-top: clamp(8px, 1.2dvh, 14px); }
+.segments i { flex: 1; height: 8px; border-radius: 6px; background: #6d5f83; }
+.segments .earned { background: #ffda84; box-shadow: 0 0 10px #ffbd5a20; }
+.trail-list { flex: 1 1 auto; display: flex; min-height: 0; flex-direction: column; }
+.word-window {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: var(--list-space) 0;
+}
+.word-chips {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--chip-gap);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c6b2dd #312846;
+  scroll-snap-type: y proximity;
+}
+.word-chips li {
+  /* Each chip can grow to keep a long word intact, even with enlarged text. */
+  flex: 1 0 calc((100% + var(--chip-gap)) / var(--columns) - var(--chip-gap));
+  max-width: 100%;
+  min-height: var(--row-height);
+  scroll-snap-align: start;
+}
+.word-chips li:last-child { scroll-snap-align: end; }
+.word-chips button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 100%;
+  min-height: var(--row-height);
+  padding: 5px 12px;
+  border: 1px solid #aa99bf;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #554967, #4d425f);
+  color: #fff9f0;
+  box-shadow: inset 0 1px #fffffe0c, inset 0 -3px #201b3424;
+  font: 860 var(--chip-size)/1.1 Nunito, sans-serif;
+  text-align: left;
+  overflow-wrap: break-word;
+}
+.word-chips button:enabled:hover { background: #625375; }
+.word-chips button:focus-visible, .word-chips:focus-visible { outline: 3px solid #ffda88; outline-offset: -4px; }
+.word-chips .found-word {
+  color: #e1d8ec;
+  border-color: color-mix(in srgb, var(--chip-color) 78%, #3d3350);
+  background: color-mix(in srgb, var(--chip-color) 9%, #2c2342);
+  box-shadow: none;
+  font-weight: 760;
+}
+.word-chips button:disabled:not(.found-word), .skeleton {
+  justify-content: center;
+  border: 1px solid #6d5f80;
+  color: #fff5e3;
+  background: #2e2541a8;
+  box-shadow: none;
+}
+.skeleton { border-radius: 13px; opacity: .47; }
+.word-symbol { display: grid; place-items: center; flex: none; width: 23px; height: 23px; color: #dccbff; }
+.word-symbol svg { width: 95%; height: 95%; }
+.found-word .word-symbol { color: #221935; background: var(--chip-color); border-radius: 50%; }
+.found-word .word-symbol svg { width: 78%; height: 78%; stroke-width: 3.1; }
+/* Keep the hint's space when the scroll cue appears, or the list can
+   alternate between overflowing and fitting on successive layout passes. */
+.trail-caption { display: grid; align-items: center; flex: none; }
+.practice-tip[aria-hidden="true"] { visibility: hidden; }
+.practice-tip, .scroll-note {
+  grid-area: 1 / 1;
+  flex: none;
+  justify-content: center;
+  font-size: .97rem;
+  color: #ebdff7;
+  line-height: 1.28;
+  font-weight: 720;
+  text-align: center;
+  text-wrap: balance;
+}
+.tip-default { gap: 8px; justify-content: center; }
+.tip-default svg, .scroll-note svg { width: 20px; height: 20px; color: #ffda90; flex: none; }
+.scroll-note { gap: 6px; color: #ffdf95; font-size: .875rem; font-weight: 800; }
+.scroll-note svg { transform: rotate(90deg); }
+.scroll-note[data-direction="up"] svg { transform: rotate(-90deg); }
+.tip-keys, .touch-tip, .short-tip { display: none; }
+@media (pointer: coarse) {
+  .pointer-tip { display: none; }
+  .touch-tip { display: inline; }
+}
+.garden:has(.letter-cell:focus-visible) .tip-default { display: none; }
+.garden:has(.letter-cell:focus-visible) .tip-keys { display: inline; }
+.begin, .replay-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 9px;
+  margin-top: 12px;
+  min-height: 52px;
+  border-radius: 15px;
+  border: 1px solid #ffeca7;
+  background: linear-gradient(#ffe5a7, #ffcf70);
+  color: #302041;
+  box-shadow: 0 3px #ba793b;
+  font: 580 1.31rem/1.1 var(--display);
+}
+.begin:hover, .replay-link:hover { background: #ffe5ad; }
+.replay-link { margin-top: 0; }
+[data-phase="ready"] .word-window { margin-bottom: min(var(--list-space), 10px); }
+
+[data-many] .trail-panel {
+  --art-height: clamp(86px, 17dvh, 182px);
+  --row-height: clamp(44px, 5.5dvh, 58px);
+  --chip-gap: clamp(5px, .8dvh, 9px);
+  --list-space: 12px;
+  --chip-size: .86rem;
+}
+[data-many] .word-chips button { padding-inline: 6px; gap: 5px; letter-spacing: -.01em; }
+[data-many] .word-symbol { width: 18px; height: 18px; }
+[data-many] .practice-tip { font-size: .88rem; }
+@media (orientation: landscape) and (min-height: 641px) and (max-height: 810px) {
+  .trail-panel { --art-height: clamp(78px, 100dvh - 570px, 174px); --trail-pad: 14px; --list-space: 12px; }
+  [data-many] .trail-panel { --art-height: clamp(50px, 100dvh - 648px, 140px); --trail-pad: 12px; --chip-gap: 6px; }
+  .segments { margin-top: 9px; }
+  .segments i { height: 7px; }
+  .practice-tip { font-size: .9rem; }
+  .begin, .replay-link { min-height: 46px; }
+}
+@container trail (max-width: 355px) {
+  .trail-heading h2 { font-size: 1.36rem; }
+  .count { font-size: .84rem; }
+  .word-chips button { gap: 5px; padding-inline: 7px; }
+  .practice-tip { font-size: .875rem; }
+}
+@container trail (max-width: 320px) {
+  .count span { display: none; }
+  .word-chips button { padding-inline: 5px; gap: 4px; font-size: .84rem; }
+  .word-symbol { width: 17px; height: 17px; }
+}
+
+/* Use the illustration behind the title only where the full-size banner costs a row of words. */
+@media (orientation: portrait), (max-height: 640px), (max-width: 519px) {
+  .trail-panel, [data-many] .trail-panel {
+    --row-height: clamp(44px, 11.6dvh - 49px, 49px);
+    --chip-size: .96rem;
+    --chip-gap: 7px;
+    --list-space: 11px;
+    --trail-pad: 12px;
+    --art-height: 59px;
+  }
+  .trail-art {
+    position: absolute;
+    inset: 0 0 auto auto;
+    width: min(42%, 218px);
+    height: var(--art-height);
+    background-position: 68% 45%;
+    mask-image: linear-gradient(to right, transparent 17%, black 54%);
+  }
+  .trail-body { padding-block: 7px 10px; }
+  .trail-heading { padding-inline-end: min(29cqi, 142px); }
+  .trail-heading h2 { font-size: 1.36rem; }
+  .count { gap: 3px; font-size: .9rem; }
+  .count span { display: none; }
+  .segments { gap: 3px; margin-top: 6px; }
+  .segments i { height: 6px; }
+  .word-chips button { padding-inline: 10px; gap: 8px; border-radius: 12px; }
+  .word-symbol { width: 20px; height: 20px; }
+  .practice-tip { font-size: .88rem; line-height: 1.16; }
+  .tip-default { gap: 6px; }
+  .tip-default svg, .scroll-note svg { width: 17px; height: 17px; }
+  [data-phase="ready"] .trail-panel { --row-height: 36px; --chip-gap: 6px; }
+  [data-phase="reviewing"] .trail-panel { --row-height: 43px; --chip-gap: 6px; }
+  .begin, .replay-link { font-size: 1.16rem; min-height: 45px; border-radius: 13px; }
+  .begin { margin-top: 10px; }
+  [data-many] .trail-panel {
+    --chip-gap: 4px; --row-height: 44px; --chip-size: .85rem;
+    --trail-pad: 8px; --list-space: 5px; --art-height: 48px;
+  }
+  [data-many] .trail-body { padding-block: 5px 6px; }
+  [data-many] .segments { margin-top: 4px; }
+  [data-many] .segments i { height: 4px; }
+  [data-many] .word-chips button { padding-inline: 5px; gap: 4px; }
+  [data-many] .word-symbol { width: 16px; height: 16px; }
+  [data-many] :is(.practice-tip, .scroll-note) { font-size: .795rem; }
+}
+@media (orientation: portrait) {
+  .game-content { container: stack / inline-size; }
+  .trail-panel {
+    max-height: max(196px, var(--stack-height) - 100cqi);
+  }
+  [data-many] .trail-panel { --row-height: clamp(38px, (100dvh - 604px) / 6, 44px); }
+  [data-many][data-phase="ready"] .trail-panel { --row-height: 31px; }
+  @container trail (max-width: 359px) {
+    [data-many] .word-chips button { font-size: .775rem; gap: 3px; padding-inline: 4px; letter-spacing: -.022em; }
+    [data-many] .word-symbol { width: 13px; height: 13px; }
+  }
+  @container trail (min-width: 530px) {
+    .word-chips { --columns: 4; }
+    [data-many] .word-chips { --columns: 3; }
+    .count span { display: inline; }
+    .word-chips button { padding-inline: 7px; gap: 6px; }
+  }
+}
+@media (orientation: portrait) and (max-height: 810px),
+       (orientation: portrait) and (max-width: 575px) and (max-height: calc(100vw + 435px)) {
+  .trail-panel { --row-height: 44px; --list-space: 7px; --trail-pad: 9px; --chip-gap: 5px; }
+  [data-phase="ready"] .trail-panel { --row-height: 29px; }
+  .trail-body { padding-block: 4px 8px; }
+  .segments { margin-top: 3px; }
+  .practice-tip { font-size: .84rem; }
+  .begin { margin-top: 6px; }
+}
+@media (orientation: portrait) and (max-height: 730px) and (min-width: 18rem) {
+  .trail-panel { --trail-pad: 6px; --list-space: 6px; --art-height: 49px; --chip-gap: 4px; }
+  .trail-body { padding-block: 2px 6px; }
+  .trail-heading { padding-left: 4px; }
+  .trail-heading h2 { font-size: 1.12rem; }
+  .trail-art { width: 35%; }
+  .segments { margin-top: 1px; }
+  .segments i { height: 4px; }
+  [data-words="6"] .word-chips { --columns: 3; }
+  [data-words="6"] .word-chips button { padding-inline: 4px; font-size: .84rem; gap: 4px; }
+  [data-words="6"] .word-symbol { width: 16px; height: 16px; }
+  /* Eight words leave a free ninth slot for the hint. All other lists flow normally. */
+  .trail-list[data-compact] {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--chip-gap);
+    margin-top: var(--list-space);
+  }
+  [data-compact] .word-chips {
+    display: grid;
+    grid-area: 1 / 1 / 4 / 4;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    margin: 0;
+  }
+  [data-compact] .word-window { display: contents; }
+  [data-compact] .trail-caption {
+    grid-area: 3 / 3;
+    place-self: center;
+    color: #ffe1a8;
+    font-size: .765rem;
+    line-height: 1.07;
+  }
+  [data-compact] :is(.practice-tip, .scroll-note) { font: inherit; color: inherit; text-align: center; }
+  [data-compact] :is(.pointer-tip, .touch-tip, .tip-default svg) { display: none; }
+  [data-compact] .short-tip { display: inline; }
+  [data-compact] .word-chips button { padding: 3px; font-size: .76rem; gap: 3px; letter-spacing: -.02em; border-radius: 10px; }
+  [data-compact] .word-symbol { width: 15px; height: 15px; }
+  [data-phase="ready"] .trail-panel { --row-height: 28px; --chip-gap: 4px; }
+  [data-phase="reviewing"] .trail-panel { --row-height: 28px; }
+  .begin, .replay-link { margin-top: 6px; min-height: var(--button-height); }
+}
+@media (orientation: portrait) and (max-height: 550px) {
+  .garden .trail-panel {
+    --list-space: 4px;
+    --chip-gap: 3px;
+    --art-height: 40px;
+    max-height: max(181px, var(--stack-height) - min(100cqi, var(--board-width)));
+  }
+  .trail-body { padding-block: 0 4px; }
+  [data-phase="ready"] .trail-panel, [data-phase="reviewing"] .trail-panel { --row-height: 25px; }
+}
+@media (orientation: landscape) and (max-height: 640px) and (min-width: 520px) {
+  .trail-panel, [data-many] .trail-panel {
+    --trail-pad: 10px;
+    --chip-gap: 6px;
+    --list-space: 9px;
+    --row-height: 44px;
+    max-height: 100%;
+  }
+  .trail-body { padding-block: 6px 9px; }
+  .segments { margin-top: 5px; }
+  .practice-tip { line-height: 1.1; font-size: .87rem; }
+  .begin, .replay-link { min-height: var(--button-height); font-size: 1.125rem; }
+  .begin { margin-top: 5px; }
+  [data-phase="ready"] .trail-panel, [data-phase="reviewing"] .trail-panel { --row-height: 32px; --chip-gap: 5px; }
+  [data-many] .trail-panel { --chip-gap: 5px; }
+  [data-many] .trail-body { padding-block: 6px; }
+  [data-many] .scroll-note { min-height: 24px; }
+  @container trail (max-width: 340px) {
+    .trail-body { padding-inline: 6px; }
+    .segments { gap: 2px; }
+    .count { font-size: .815rem; }
+    .trail-heading h2 { font-size: 1.12rem; }
+    .trail-art { width: 33%; }
+    .word-chips button { font-size: .84rem; padding-inline: 5px; gap: 4px; }
+    .word-symbol { width: 16px; height: 16px; }
+    .practice-tip { font-size: .795rem; }
+    [data-many] .word-chips button { font-size: .78rem; }
+    [data-many] .word-symbol { width: 14px; height: 14px; }
+  }
+  @container trail (max-width: 285px) {
+    .practice-tip svg { display: none; }
+    .practice-tip :is(.touch-tip, .pointer-tip) { display: none; }
+    .practice-tip .short-tip { display: inline; }
+    .word-chips button { font-size: .81rem; }
+  }
+}
+@media (orientation: landscape) and (max-height: 375px) {
+  .trail-panel { --chip-gap: 5px; --list-space: 6px; --art-height: 52px; }
+  .trail-body { padding-block: 3px 6px; }
+  .segments { margin-top: 3px; }
+  .segments i { height: 5px; }
+  [data-phase="ready"] .trail-panel { --row-height: 30px; --chip-gap: 4px; }
+}
+@media (orientation: landscape) and (max-height: 352px) {
+  .trail-panel { --list-space: 3px; --chip-gap: 3px; --art-height: 45px; }
+  .trail-body { padding-block: 0 4px; }
+  .segments { margin-top: 0; }
+  .segments i { height: 4px; }
+  .practice-tip { font-size: .77rem; line-height: 1.05; }
+  .tip-default svg { height: 14px; }
+  .scroll-note { font-size: .77rem; line-height: 1; }
+  .scroll-note svg { height: 14px; }
+  [data-phase="ready"] .trail-panel, [data-phase="reviewing"] .trail-panel { --row-height: 28px; --chip-gap: 3px; }
+  [data-phase="ready"] .word-chips button { padding-block: 2px; font-size: .82rem; }
+  .begin { margin-top: 3px; }
+}
+@media (orientation: portrait) and (min-height: 731px) {
+  [data-phase="reviewing"] .trail-panel { --row-height: 35px; --chip-gap: 5px; }
+}
+@media (orientation: landscape) and (min-height: 510px) and (max-height: 640px) and (min-width: 760px) {
+  .garden:not([data-many]) .trail-art {
+    position: static;
+    flex-basis: calc(100dvh - 437px);
+    width: 100%;
+    mask-image: none;
+    background-position: 50% 44%;
+  }
+  .garden:not([data-many]) .trail-heading { padding-inline-end: 0; }
+}
+@media (max-height: 640px) {
+  .garden:has(.letter-board.miss) .trail-heading h2 { font-size: 0; }
+  .garden:has(.letter-board.miss) .trail-heading h2::after { content: "Try again"; font-size: 1.1rem; color: #ffdda6; }
+}
+/* Let long lists shrink to the available space before scrolling. Flex lines
+   share any extra height, so roomy screens still get larger practice targets. */
+@media (orientation: portrait) and (max-width: 575px), (orientation: landscape) and (max-height: 640px) {
+  .garden[data-many] .trail-panel {
+    --row-height: 26px;
+    --chip-gap: 3px;
+    --list-space: 4px;
+    --trail-pad: 7px;
+    --art-height: 44px;
+  }
+  [data-many]:is([data-phase="ready"], [data-phase="reviewing"]) .trail-panel { --row-height: 23px; }
+  [data-many] .trail-body { padding-block: 4px 5px; }
+  [data-many] .segments { margin-top: 3px; }
+  [data-many] .word-window {
+    --rows: round(up, var(--word-count) / var(--columns), 1);
+    flex-basis: calc(var(--rows) * 36px - var(--chip-gap));
+  }
+  [data-many] .word-chips button { padding-block: 3px; border-radius: 10px; }
+  [data-many] .scroll-note { min-height: 17px; }
+  [data-many] .begin { margin-top: 5px; }
+  @container trail (min-width: 403px) {
+    [data-many] .word-window { --columns: 3; }
+    /* The longest pair fills the first row, then four rows of three. */
+    [data-words="14"] .word-chips li:nth-child(-n+2) { --columns: 2; }
+    [data-many] .word-chips button { font-size: .79rem; padding-inline: 4px; gap: 3px; }
+    [data-many] .word-symbol { width: 15px; height: 15px; }
+  }
+  @container trail (max-width: 300px) {
+    [data-many] .word-chips button { font-size: .75rem; letter-spacing: -.026em; padding-inline: 2px; gap: 2px; }
+    [data-many] .word-symbol { width: 12px; height: 12px; }
+  }
+  @container trail (max-width: 285px) {
+    [data-many] .word-chips { --row-height: 24px; --chip-gap: 2px; }
+    [data-many] .trail-body { padding: 2px 4px 4px; }
+    [data-many] .word-chips button { letter-spacing: -.032em; }
+    [data-many] .word-symbol { width: 11px; height: 11px; }
+    [data-many] .word-window { margin-block: 3px; }
+  }
+}
+/* When the browser's default text size is very large, keep words whole and
+   let the page grow instead of squeezing the regular compact grid. */
+@media (max-width: 18rem), (orientation: landscape) and (max-height: 18rem) {
+  .garden .trail-panel { --columns: 1; --list-space: 9px; --trail-pad: 10px; --chip-size: .94rem; }
+  .trail-heading { padding-inline-end: 0; }
+  .trail-heading h2 { font-size: .94rem; }
+  .trail-heading .count { font-size: .76rem; }
+  .trail-art { display: none; }
+  .word-chips button { padding: 10px; font-size: .93rem; }
+  .garden .practice-tip, .garden .scroll-note { font-size: .76rem; }
+  .garden[data-many] .word-window { --columns: 1; flex-basis: auto; }
+  .garden[data-many] .word-chips li { --columns: 1; }
+  .begin, .replay-link { min-height: 50px; padding-block: 8px; }
+}
+@media (orientation: portrait) and (max-width: 18rem) {
+  .garden .trail-panel { max-height: none; }
+}
+@media (orientation: landscape) and (max-height: 18rem) {
+  .garden .trail-panel { --list-space: 5px; }
+  .garden .practice-tip, .garden .scroll-note { font-size: .63rem; }
+  .garden .practice-tip :is(.touch-tip, .pointer-tip, svg) { display: none; }
+  .garden .practice-tip .short-tip { display: inline; }
+  .garden .trail-heading h2 { font-size: .78rem; }
+  .garden .count { font-size: .62rem; }
+  .garden .scroll-note { gap: 4px; }
+  @container trail (max-width: 10rem) {
+    .scroll-detail { display: none; }
+  }
+  .garden .word-chips button { font-size: .83rem; padding-block: 6px; }
+}
+@media (forced-colors: active) {
+  .segments i { border: 1px solid CanvasText; }
+  .segments .earned { border: 4px solid Highlight; }
+  .found-word .word-symbol { color: CanvasText; }
+}

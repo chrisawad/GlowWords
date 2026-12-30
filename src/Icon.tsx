@@ -11,7 +11,10 @@ const paths = {
   check: <path d="m5 12 4 4L19 6"/>,
   arrow: <path d="M4 12h16m-6-6 6 6-6 6"/>,
   leaf: <><path d="M4 19c0-8 7-14 16-14 0 9-5 14-12 13m-4 3 10-11"/></>,
-  list: <><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4" cy="6" r=".7"/><circle cx="4" cy="12" r=".7"/><circle cx="4" cy="18" r=".7"/></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></>,
+  play: <path d="M6 5.2c0-1 1.1-1.6 2-1.1l11 6.8a1.3 1.3 0 0 1 0 2.2L8 19.9c-.9.5-2-.1-2-1.1z" fill="currentColor" stroke="none"/>,
+  pause: <><circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/></>,
+  hand: <path d="M8 11V5a2 2 0 0 1 4 0v7-2a2 2 0 0 1 4 0v2-1a2 2 0 0 1 4 0v4c0 4-2 6-6 6h-1c-3 0-5-2-6-4l-3-4c-1-2 1-4 3-2l1 1"/>,
 };
 
 export default function Icon({ name }: { name: keyof typeof paths }) {

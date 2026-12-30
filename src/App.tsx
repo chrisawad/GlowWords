@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { MouseEvent } from 'react';
 import Board from './Board';
 import { gameUrl } from './CopyGameLink';
 import Icon from './Icon';
@@ -6,7 +7,7 @@ import InstallDialog from './InstallDialog';
 import SettingsDialog from './SettingsDialog';
 import ShareDialog from './ShareDialog';
 import WordPracticeDialog from './WordPracticeDialog';
-import GameHeader from './components/GameHeader';
+import GameHeader, { RoundTimer } from './components/GameHeader';
 import ResultDialog from './components/ResultDialog';
 import WordTrail from './components/WordTrail';
 import { linkedChallenge } from './game/challenge';
@@ -16,6 +17,13 @@ import { useInstall } from './hooks/useInstall';
 import { createRoundAudio, playEndTone } from './services/audio';
 import { hasStartedRound, readBoardSide, readMuted, readSettings, rememberStart, saveBoardSide, saveMuted, saveSettings } from './services/storage';
 import type { BoardSide, GameSettings } from './types';
+
+// At short heights the controls share a row with the timer, freeing the full board height.
+const shortScreen = window.matchMedia('(max-height: 640px)');
+function watchHeight(notify: () => void) {
+  shortScreen.addEventListener('change', notify);
+  return () => shortScreen.removeEventListener('change', notify);
+}
 
 interface RoundProps {
   settings: GameSettings;
@@ -33,8 +41,12 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
   const { state, send, timeLeft, elapsed } = useGame(settings, waitForStart, seed);
   const { phase, panel, found, puzzle } = state;
   const { installed } = install;
+  const compact = useSyncExternalStore(watchHeight, () => shortScreen.matches);
+  const boardPanel = useRef<HTMLElement>(null);
+  const focusOnBegin = useRef(false);
   const ready = phase === 'ready';
   const total = puzzle?.placedWords.length ?? settings.wordCount;
+  const dense = total > 8 || puzzle?.placedWords.some(item => item.word.length > 9);
   const won = found.length === total;
   const reviewing = phase === 'reviewing';
   const [finishedSpeaking, setFinishedSpeaking] = useState(false);
@@ -42,6 +54,13 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
   const showingResult = phase === 'expired' || (phase === 'won' && !spellingLastWord);
   const [audio] = useState(createRoundAudio);
   const lastFound = found.at(-1);
+  const timer = <RoundTimer timeLeft={timeLeft} won={won} />;
+
+  useLayoutEffect(() => {
+    if (phase !== 'playing' || !focusOnBegin.current) return;
+    focusOnBegin.current = false;
+    boardPanel.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]')?.focus();
+  }, [phase]);
 
   useEffect(() => audio.close, [audio]);
   useEffect(() => {
@@ -67,7 +86,8 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
     }
   }, [panel, installed, send]);
 
-  function begin() {
+  function begin(event: MouseEvent<HTMLButtonElement>) {
+    focusOnBegin.current = event.detail === 0;
     rememberStart();
     send({ type: 'begin' });
   }
@@ -95,35 +115,36 @@ function Round({ settings, waitForStart, seed, boardSide, onBoardSideChange, mut
   }
 
   return (
-    <main className="garden" data-board-side={boardSide} data-ready={ready ? true : undefined}>
+    <main className="garden" data-board-side={boardSide} data-size={settings.gridSize}
+      data-words={total} data-many={dense || undefined} data-phase={phase}>
       <div className="night-sky" aria-hidden="true">{['G', 'W', 'S', 'A'].map(letter => <i key={letter}>{letter}</i>)}</div>
-      <GameHeader timeLeft={timeLeft} won={won} muted={muted} installed={installed} toggleSound={toggleSound}
-        onBegin={ready ? begin : undefined} spellingLastWord={spellingLastWord}
+      <GameHeader timer={compact && timer} muted={muted} installed={installed} toggleSound={toggleSound}
+        spellingLastWord={spellingLastWord}
         onShare={shareGame} onSettings={showSettings} onInstall={() => open({ kind: 'install' })} />
 
       <div className="game-content">
-        <section className="board-panel" aria-labelledby="garden-title">
+        <section ref={boardPanel} className="board-panel" aria-labelledby="garden-title">
           <div className="board-heading">
             <h2 id="garden-title"><Icon name="spark" />Letter garden</h2>
-            <span>{settings.gridSize} × {settings.gridSize}</span>
+            <span className="grid-size">{settings.gridSize} × {settings.gridSize}</span>
+            {!compact && timer}
           </div>
           {puzzle && <Board puzzle={puzzle} found={found} onFound={item => {
             if (!muted && found.length + 1 === total) audio.prepareWin();
             send({ type: 'found', item });
           }}
             disabled={phase !== 'playing'} />}
-          {phase === 'loading' && <div className="loading-board" role="status">Hiding your words…</div>}
+          {phase === 'loading' && <div className="loading-board" role="status"><Icon name="spark" />Hiding your words…</div>}
           {phase === 'error' && (
             <div className="loading-board" role="alert">
               <p>We couldn’t fit all the words.</p>
               <button className="primary-button" onClick={showSettings}>Choose another challenge</button>
             </div>
           )}
-          {reviewing && (
-            <button className="replay-link" onClick={replay}>Play another puzzle <Icon name="arrow" /></button>
-          )}
         </section>
-        <WordTrail words={puzzle?.placedWords ?? []} found={found} total={total} disabled={ready || reviewing || won || showingResult}
+        <WordTrail words={puzzle?.placedWords ?? []} found={found} total={total}
+          loading={phase === 'loading'} disabled={ready || reviewing || won || showingResult}
+          onBegin={ready ? begin : undefined} onReplay={reviewing ? replay : undefined}
           onPractice={word => open({ kind: 'practice', word })} />
       </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { dragEndpoint } from './game/drag';
 import { cellKey, cellsBetween, matchSelection } from './game/rules';
 import type { FoundWord, Position, Puzzle } from './types';
 import './Board.css';
@@ -16,14 +17,21 @@ interface BoardProps {
 interface Gesture {
   pointerId: number;
   start: Position;
+  pressed: Position;
+  cell: HTMLDivElement;
+  end: Position;
   secondTap: boolean;
 }
 
-function positionAt(event: PointerEvent<HTMLDivElement>): Position | null {
-  // Pointer capture keeps delivering events to the first letter even after the pointer moves.
-  const cell = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-cell]');
-  if (!cell || !event.currentTarget.contains(cell)) return null;
-  return { row: Number(cell.dataset.row), col: Number(cell.dataset.col) };
+function positionAt(event: PointerEvent<HTMLDivElement>, drag: Gesture, size: number): Position | null {
+  const rect = drag.cell.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const dy = (event.clientY - rect.top) / rect.height - .5;
+  const dx = (event.clientX - rect.left) / rect.width - .5;
+  // A second tap should choose precisely the letter the player pressed.
+  if (drag.secondTap && Math.abs(dy) < .5 && Math.abs(dx) < .5) return drag.pressed;
+  const point = { row: drag.pressed.row + dy, col: drag.pressed.col + dx };
+  return dragEndpoint(drag.start, point, size, drag.end);
 }
 
 function nextPosition(key: string, { row, col }: Position, size: number): Position | null {
@@ -45,6 +53,19 @@ function nextColor(found: FoundWord[]) {
   return choices[Math.floor(Math.random() * choices.length)] ?? COLORS[0];
 }
 
+// One unit per cell keeps the endpoints centered at every grid size and orientation.
+function WordPath({ cells, color }: { cells: Position[]; color?: string }) {
+  const first = cells[0];
+  const last = cells.at(-1);
+  if (!first || !last) return null;
+  const ends = { x1: first.col + .5, y1: first.row + .5, x2: last.col + .5, y2: last.row + .5 };
+  return <g>
+    <line {...ends} stroke="var(--paper)" strokeWidth={color ? .82 : .96} />
+    {!color && <line {...ends} stroke="#5a388a" strokeWidth=".90" />}
+    <line {...ends} stroke={color ?? '#e3d2ff'} strokeWidth=".76" />
+  </g>;
+}
+
 export default function Board({ puzzle, found, onFound, disabled }: BoardProps) {
   const instructions = useId();
   const grid = useRef<HTMLDivElement>(null);
@@ -54,20 +75,17 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
   const [feedback, setFeedback] = useState('');
   const [miss, setMiss] = useState(false);
 
-  const foundByCell = useMemo(() => {
-    const map = new Map<string, string>();
-    found.forEach(item => item.cells.forEach(cell => map.set(cellKey(cell), item.color)));
-    return map;
-  }, [found]);
+  const foundCells = useMemo(() => new Set(found.flatMap(item => item.cells.map(cellKey))), [found]);
 
   useEffect(() => {
     if (!miss) return;
-    const timeout = window.setTimeout(() => setMiss(false), 360);
+    const timeout = window.setTimeout(() => setMiss(false), 1700);
     return () => window.clearTimeout(timeout);
   }, [miss]);
 
   const cancel = () => {
     gesture.current = null;
+    setMiss(false);
     setSelection([]);
     setFeedback('');
   };
@@ -109,22 +127,29 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const start = selection[0] ?? position;
-    gesture.current = { pointerId: event.pointerId, start, secondTap: selection.length > 0 };
-    setSelection(cellsBetween(start, position));
+    const cells = cellsBetween(start, position);
+    gesture.current = {
+      pointerId: event.pointerId, start, pressed: position, cell: event.currentTarget,
+      end: cells.at(-1)!, secondTap: selection.length > 0,
+    };
+    setSelection(cells);
     setMiss(false);
   };
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const drag = gesture.current;
     if (disabled || !drag || drag.pointerId !== event.pointerId) return;
-    const end = positionAt(event);
-    if (end) setSelection(cellsBetween(drag.start, end));
+    const end = positionAt(event, drag, puzzle.grid.length);
+    if (!end || (end.row === drag.end.row && end.col === drag.end.col)) return;
+    const cells = cellsBetween(drag.start, end);
+    drag.end = cells.at(-1)!;
+    setSelection(cells);
   };
 
   const finish = (event: PointerEvent<HTMLDivElement>) => {
     const drag = gesture.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const end = positionAt(event);
+    const end = positionAt(event, drag, puzzle.grid.length);
     if (disabled || !end) return cancel();
     gesture.current = null;
     const firstTap = !drag.secondTap && cellKey(drag.start) === cellKey(end);
@@ -155,9 +180,11 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
   };
 
   const selectedKeys = new Set(selection.map(cellKey));
+  const letters = selection.map(({ row, col }) => puzzle.grid[row]?.[col]).join('');
 
   return <>
     <span hidden id={instructions}>Swipe a word or choose its first and last letters. Use arrow keys to move, Enter or Space to select, and Escape to cancel.</span>
+    {letters && <span className="move-feedback" aria-hidden="true">{letters}</span>}
     <div
       ref={grid}
       className={`letter-board ${miss ? 'miss' : ''}`}
@@ -179,16 +206,12 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
           {row.map((letter, colIndex) => {
             const position = { row: rowIndex, col: colIndex };
             const key = cellKey(position);
-            const foundColor = foundByCell.get(key);
             const selected = selectedKeys.has(key);
-            const cellStyle = {
-              '--cell-hue': (rowIndex * 41 + colIndex * 53 + 264) % 360,
-              '--found-color': foundColor,
-            } as CSSProperties;
+            const cellStyle = { '--cell-hue': (rowIndex * 41 + colIndex * 53 + 264) % 360 } as CSSProperties;
             return (
               <div
                 key={key}
-                className={`letter-cell ${selected ? 'selecting' : ''} ${foundColor ? 'found-cell' : ''}`}
+                className={`letter-cell ${selected ? 'selecting' : ''} ${foundCells.has(key) ? 'found-cell' : ''}`}
                 style={cellStyle}
                 data-cell="true"
                 data-row={rowIndex}
@@ -207,7 +230,11 @@ export default function Board({ puzzle, found, onFound, disabled }: BoardProps) 
           })}
         </div>
       ))}
+      <svg className="word-paths" aria-hidden="true" viewBox={`0 0 ${puzzle.grid.length} ${puzzle.grid.length}`} strokeLinecap="round">
+        {found.map(item => <WordPath key={item.word} cells={item.cells} color={item.color} />)}
+        <WordPath cells={selection} />
+      </svg>
     </div>
-    <span className="board-feedback" role="status">{feedback}</span>
+    <span className="board-feedback" data-miss={miss || undefined} role="status">{feedback}</span>
   </>;
 }

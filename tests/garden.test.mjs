@@ -206,7 +206,7 @@ test('the celebration waits for the final word, spelling and repetition, then pl
     window.spoken.at(-1).dispatchEvent(new Event('end'));
     window.spoken.at(-1).dispatchEvent(new Event('error'));
   });
-  await page.getByRole('dialog', { name: 'You found every spark!' }).waitFor();
+  await page.getByRole('dialog', { name: 'You found every word!' }).waitFor();
   await page.waitForFunction(() => window.voices === 1 && window.trumpets > 0);
   assert.equal(await page.locator('.win-confetti').count(), 1);
   await page.getByRole('button', { name: 'Play another puzzle' }).click();
@@ -261,7 +261,7 @@ test('small-screen win respects mute and reduced motion', async t => {
   });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await solve(page);
-  await page.getByRole('dialog', { name: 'You found every spark!' }).waitFor({ timeout: 3000 });
+  await page.getByRole('dialog', { name: 'You found every word!' }).waitFor({ timeout: 3000 });
   assert.equal(await page.evaluate(() => window.speechCount), 0);
   assert.equal(await page.evaluate(() => window.contexts), 0);
   assert.equal(await page.locator('.win-confetti').evaluate(canvas => canvas.width), 300);
@@ -274,6 +274,46 @@ test('small-screen win respects mute and reduced motion', async t => {
   await replay.click();
   await page.getByRole('gridcell').first().waitFor();
   assert.equal(await page.locator('.found-word').count(), 0);
+});
+
+test('the final tap cannot choose a result action, and review keeps the completed puzzle', async t => {
+  const { page } = await openPuzzle(t, {
+    url: base + '#puzzle=garden', viewport: { width: 844, height: 390 }, hasTouch: true,
+    isMobile: true, reducedMotion: 'reduce', beforeVisit: () => localStorage.setItem('glowwords.muted', 'true'),
+  });
+  const moves = await wordMoves(page);
+  const words = await page.locator('.word-chips button').allTextContents();
+  // The R at the bottom of the board was also hitting Change my challenge.
+  for (const word of ['DOLPHIN', 'TURTLE', 'MONKEY', 'PENCIL', 'ROCKET', 'PLANET', 'BRIDGE', 'FLOWER']) {
+    const [first, last] = moves[words.indexOf(word)];
+    await page.touchscreen.tap(...first);
+    await page.touchscreen.tap(...last);
+  }
+  const result = page.getByRole('dialog', { name: 'You found every word!' });
+  await result.waitFor();
+  assert.equal(await page.locator('.found-word').count(), 8);
+  // Model the trailing compatibility click even if a button moves in a future layout.
+  for (const button of await result.getByRole('button').all()) {
+    await button.dispatchEvent('click', { detail: 1 });
+    assert.ok(await result.isVisible());
+  }
+  await result.getByRole('button', { name: 'Review puzzle', exact: true }).tap();
+  await page.locator('.replay-link').waitFor();
+  assert.equal(await page.locator('.found-word:disabled').count(), 8);
+  assert.equal(await page.locator('.practice-tip:visible').count(), 0);
+});
+
+test('timeout actions still support keyboard and assistive activation without a pointer', async t => {
+  const { page } = await openPuzzle(t, { mockClock: true, url: base + '#puzzle=garden&duration=60' });
+  await page.clock.fastForward(61000);
+  const review = page.getByRole('button', { name: 'Review puzzle', exact: true });
+  await review.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.replay-link').click();
+  await page.getByRole('gridcell').first().waitFor();
+  await page.clock.fastForward(61000);
+  await page.getByRole('button', { name: 'Change my challenge' }).evaluate(button => button.click());
+  await page.getByRole('dialog', { name: 'Puzzle settings' }).waitFor();
 });
 
 test('landscape keeps the board, controls and practice actions in reach after rotation', async t => {
@@ -307,7 +347,9 @@ test('landscape board side changes mid-puzzle and survives rotation and reload',
   const board = page.getByRole('region', { name: 'Letter garden' });
   const trail = page.getByRole('region', { name: 'Word trail' });
   const settings = page.getByRole('button', { name: 'Settings', exact: true });
-  const side = page.getByLabel('Landscape board side');
+  const sides = page.getByRole('group', { name: 'Landscape board side' });
+  const left = sides.getByRole('radio', { name: 'Left' });
+  const right = sides.getByRole('radio', { name: 'Right' });
   async function checkSide(expected, viewport) {
     await page.setViewportSize(viewport);
     const [boardBox, trailBox] = await Promise.all([board.boundingBox(), trail.boundingBox()]);
@@ -323,8 +365,9 @@ test('landscape board side changes mid-puzzle and survives rotation and reload',
   await solve(page, 1);
   const letters = await page.getByRole('grid').textContent();
   await settings.click();
-  assert.equal(await side.inputValue(), 'right');
-  await side.selectOption('left');
+  assert.ok(await right.isChecked());
+  await left.check();
+  await checkSide('left', phone);
   await page.getByRole('button', { name: 'Back to current puzzle' }).click();
   await checkSide('left', phone);
   assert.equal(await page.getByRole('grid').textContent(), letters);
@@ -338,11 +381,167 @@ test('landscape board side changes mid-puzzle and survives rotation and reload',
   await page.getByRole('gridcell').first().waitFor();
   await checkSide('left', phone);
   await settings.click();
-  assert.equal(await side.inputValue(), 'left');
-  await side.selectOption('right');
+  assert.ok(await left.isChecked());
+  await left.focus();
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await right.isChecked());
   await page.getByRole('button', { name: 'Start new puzzle' }).click();
   await page.getByRole('gridcell').first().waitFor();
   await checkSide('right', phone);
+});
+
+test('visual layout choices, challenge fields and actions all fit on small devices', async t => {
+  const { page } = await openPuzzle(t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Puzzle settings' });
+  const sides = dialog.getByRole('group', { name: 'Landscape board side' });
+  assert.equal(await sides.locator('svg.layout-preview').count(), 2);
+  assert.ok(await sides.getByRole('radio', { name: 'Right' }).isChecked());
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[390, 844], [844, 390], [568, 320], [320, 568], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await dialog.evaluate(modal => {
+      const bounds = modal.getBoundingClientRect();
+      return modal.scrollHeight <= modal.clientHeight + 1 && modal.scrollWidth <= modal.clientWidth + 1
+        && [...modal.querySelectorAll('button, select, .side-choice')].every(el => {
+          const box = el.getBoundingClientRect();
+          return box.top >= bounds.top && box.bottom <= bounds.bottom && box.left >= bounds.left
+            && box.right <= bounds.right && box.height >= 44 && box.width >= 44;
+        });
+    }), `Entire settings dialog at ${width} × ${height}`);
+  }
+  await sides.getByRole('radio', { name: 'Left' }).tap();
+  assert.equal(await page.evaluate(() => localStorage.getItem('glowwords.landscapeBoardSide')), 'left');
+  assert.equal(await page.locator('.garden').getAttribute('data-board-side'), 'left');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.getByRole('button', { name: 'Settings', exact: true }).evaluate(el => el.matches(':focus')));
+});
+
+test('the dense grid leaves a 3px gutter without reducing the 24px targets on a 390px phone', async t => {
+  const { page } = await openPuzzle(t, {
+    url: base + '#puzzle=garden&age=13%2B', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const board = await page.locator('.board-panel').boundingBox();
+  assert.equal(board.x, 3);
+  assert.equal(390 - board.x - board.width, 3);
+  assert.ok(await page.locator('.board-panel').evaluate(el => parseFloat(getComputedStyle(el).borderRadius) > 0));
+  assert.ok(await page.getByRole('gridcell').evaluateAll(cells => cells.length === 256 && cells.every(el => {
+    const { width, height } = el.getBoundingClientRect();
+    return width >= 24 && height >= 24;
+  })));
+  assert.ok(await page.locator('.word-chips').evaluate(list => list.clientHeight >= list.scrollHeight
+    && list.children.length === 14 && [...list.querySelectorAll('button')].every(button => button.clientWidth >= button.scrollWidth)));
+  for (const [width, height] of [[360, 740], [412, 818], [844, 390], [740, 360], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.locator('.word-chips').evaluate(list => list.clientHeight >= list.scrollHeight
+      && [...list.querySelectorAll('button')].every(button => button.clientWidth >= button.scrollWidth
+        && button.getBoundingClientRect().height >= 24)), `All fourteen practice buttons fit at ${width} × ${height}`);
+  }
+  for (const viewport of [{ width: 375, height: 667 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    // After practice the browser can keep the last focused word in view on rotation.
+    await page.locator('.word-chips button').first().scrollIntoViewIfNeeded();
+    await page.getByText('Scroll down for more words').waitFor();
+    const last = page.locator('.word-chips button').last();
+    await last.scrollIntoViewIfNeeded();
+    await page.getByText('Scroll up for more words').waitFor();
+    await last.tap();
+    await page.locator('.practice-return').tap();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.scroll-note').waitFor({ state: 'detached' });
+    assert.ok(await page.locator('.word-chips').evaluate(el => el.clientHeight >= el.scrollHeight));
+  }
+});
+
+test('wide phones use the available board width and keep the count beside progress', async t => {
+  const { page } = await openPuzzle(t, {
+    url: base + '#puzzle=garden&age=13%2B', viewport: { width: 444, height: 817 },
+    isMobile: true, hasTouch: true, reducedMotion: 'reduce',
+    beforeVisit: () => localStorage.setItem('glowwords.muted', 'true'),
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const trail = page.getByRole('region', { name: 'Word trail' });
+  const progress = trail.getByRole('progressbar', { name: 'Words found' });
+  const words = trail.getByRole('list', { name: 'Puzzle words' });
+  assert.equal(await trail.getByRole('button').count(), 14);
+  assert.equal(await words.getByRole('button', { name: /^Pause and practice/ }).count(), 14);
+  async function checkProgress(found) {
+    assert.equal(await progress.getAttribute('aria-valuetext'), `${found} of 14 words found`);
+    assert.equal(await progress.innerText(), `${found} of 14`);
+    const count = await progress.locator('.count').boundingBox();
+    const bar = await progress.locator('i').last().boundingBox();
+    assert.ok(count.x > bar.x + bar.width && count.y <= bar.y && count.y + count.height >= bar.y + bar.height);
+  }
+  await checkProgress(0);
+  for (const [width, height] of [[430, 817], [431, 817], [444, 810], [444, 811], [444, 817]]) {
+    await page.setViewportSize({ width, height });
+    const grid = await page.getByRole('grid').boundingBox();
+    assert.equal(grid.x, 3);
+    assert.equal(grid.width, width - 6);
+    assert.equal(grid.width, grid.height);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
+      && document.documentElement.scrollHeight <= innerHeight));
+  }
+  assert.ok(await words.evaluate(list => list.clientHeight >= list.scrollHeight
+    && [...list.querySelectorAll('button')].every(button => button.clientWidth >= button.scrollWidth)));
+  for (const [first, last] of await wordMoves(page)) {
+    await page.touchscreen.tap(...first);
+    await page.touchscreen.tap(...last);
+  }
+  await page.getByRole('button', { name: 'Review puzzle', exact: true }).tap();
+  await checkProgress(14);
+  assert.ok(await words.isVisible());
+});
+
+test('enlarged text keeps all controls and practice words reachable', async t => {
+  const { page } = await openPuzzle(t, {
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, url: base + '#puzzle=garden',
+  });
+  const client = await page.context().newCDPSession(page);
+  await client.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  await page.reload();
+  await page.getByRole('gridcell').first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), '32px');
+  for (const [width, height] of [[390, 844], [320, 568], [844, 390], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth
+      && [...document.querySelectorAll('header button, .word-chips button, .trail-body')].every(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+      })), `Enlarged text at ${width} × ${height}`);
+    await page.locator('.word-chips button').last().tap();
+    await page.locator('.practice-return').tap();
+    await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+    await page.getByRole('button', { name: 'Back to current puzzle' }).tap();
+  }
+});
+
+test('start keeps the grid still and moves keyboard focus to the first playable cell', async t => {
+  const { page } = await openPuzzle(t, {
+    start: false, url: base + '#puzzle=garden', viewport: { width: 390, height: 844 }, reducedMotion: 'reduce',
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const start = page.getByRole('button', { name: 'Start round' });
+  const grid = page.getByRole('grid');
+  const before = await grid.boundingBox();
+  assert.equal(await page.locator('.word-symbol').count(), 0);
+  await start.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('[role=gridcell]:focus-visible').waitFor();
+  assert.deepEqual(await grid.boundingBox(), before);
+  assert.equal(await page.locator('.word-symbol').count(), 8);
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('.word-paths g').count(), 1);
+  await page.keyboard.press('Enter');
+  const feedback = page.getByRole('status').filter({ hasText: 'Try another word.' });
+  assert.ok(await feedback.evaluate(el => el.getBoundingClientRect().width > 50));
+  await solve(page, 1);
+  assert.equal(await page.locator('.word-paths g').count(), 1);
+  assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '1');
+  assert.ok(await page.getByRole('button', { name: 'Pause and practice dolphin, found' }).isEnabled());
 });
 
 test('plain HTTP explains microphone access and keeps read-aloud available', async t => {
@@ -989,6 +1188,52 @@ test('a single grid tab stop supports arrow movement, Escape and word selection'
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('.found-word').count(), 1);
   assert.equal(await tabbable.count(), 1);
+});
+
+test('a drifting touch previews and scores the same word, while taps stay exact', async t => {
+  const { page, context } = await openPuzzle(t, {
+    url: base + '#puzzle=garden', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+    reducedMotion: 'reduce', beforeVisit: () => localStorage.setItem('glowwords.muted', 'true'),
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const client = await context.newCDPSession(page);
+  const first = await page.getByRole('gridcell').first().boundingBox();
+  const point = (row, col) => ({
+    x: first.x + first.width * (col + .5), y: first.y + first.height * (row + .5),
+  });
+  const touch = (type, ...touchPoints) => client.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const selected = page.locator('.letter-cell[aria-selected="true"]');
+  const preview = page.locator('.move-feedback');
+  // TURTLE runs up and to the right. The second tap misses its last letter.
+  await touch('touchStart', point(7, 2));
+  await touch('touchEnd');
+  await touch('touchStart', point(3, 8));
+  await touch('touchEnd');
+  assert.equal(await page.locator('.found-word').count(), 0);
+
+  await touch('touchStart', point(7, 2));
+  await touch('touchMove', point(5, 4));
+  await touch('touchMove', point(4.7, 5.7));
+  // Chromium can coalesce touch moves until its next animation frame.
+  await preview.filter({ hasText: /^TURT$/ }).waitFor();
+  await touch('touchMove', point(2.7, 7.7));
+  await preview.filter({ hasText: /^TURTLE$/ }).waitFor();
+  assert.equal(await selected.count(), 6);
+  await touch('touchEnd');
+  assert.deepEqual(await page.locator('.found-word').allTextContents(), ['TURTLE']);
+
+  await touch('touchStart', point(8, 3));
+  await touch('touchMove', point(7, 8));
+  await preview.filter({ hasText: /^MONKEY$/ }).waitFor();
+  await touch('touchCancel');
+  assert.equal(await selected.count(), 0);
+  assert.equal(await page.locator('.found-word').count(), 1);
+
+  // A quick swipe can finish before the last move is painted.
+  await touch('touchStart', point(8, 3));
+  await touch('touchMove', point(7, 8));
+  await touch('touchEnd');
+  assert.deepEqual(await page.locator('.found-word').allTextContents(), ['TURTLE', 'MONKEY']);
 });
 
 test('the board accepts two taps and the final pointer release without a matching move event', async t => {

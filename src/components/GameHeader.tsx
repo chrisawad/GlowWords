@@ -1,8 +1,8 @@
+import type { ReactNode } from 'react';
 import Icon from '../Icon';
 
 interface HeaderProps {
-  timeLeft: number;
-  won: boolean;
+  timer?: ReactNode;
   spellingLastWord: boolean;
   muted: boolean;
   installed: boolean;
@@ -10,26 +10,33 @@ interface HeaderProps {
   onShare: () => void;
   onSettings: () => void;
   onInstall: () => void;
-  onBegin?: () => void;
 }
 
 export function formatTime(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export default function GameHeader({ timeLeft, won, spellingLastWord, muted, installed, toggleSound, onShare, onSettings, onInstall, onBegin }: HeaderProps) {
-  const soundLabel = muted ? 'Turn sound on' : 'Turn sound off';
+export function RoundTimer({ timeLeft, won }: { timeLeft: number; won: boolean }) {
   const time = formatTime(timeLeft);
+  const urgent = timeLeft <= 30 && !won;
   return (
-    <header className="game-header" data-ready={onBegin ? true : undefined}>
+    <div className={urgent ? 'timer urgent' : 'timer'} role="timer" aria-label={`${time} remaining`}>
+      {urgent ? <span aria-hidden="true">!</span> : <Icon name="clock" />}
+      <strong>{time}</strong>
+    </div>
+  );
+}
+
+export default function GameHeader({ timer, spellingLastWord, muted, installed, toggleSound, onShare, onSettings, onInstall }: HeaderProps) {
+  const soundLabel = muted ? 'Turn sound on' : 'Turn sound off';
+  return (
+    <header className="game-header">
       <div className="brand">
         <img src={`${import.meta.env.BASE_URL}icons/glow-192.png`} alt="" />
         <h1>Glow <span>Words</span></h1>
       </div>
       <div className="hud">
-        <div className={`timer ${timeLeft <= 30 && !won ? 'urgent' : ''}`} aria-label={`${time} remaining`}>
-          <Icon name="clock" /><strong>{time}</strong>
-        </div>
+        {timer}
         <button className="hud-button" onClick={toggleSound} aria-label={soundLabel} title={soundLabel}>
           <Icon name={muted ? 'muted' : 'sound'} />
         </button>
@@ -39,14 +46,6 @@ export default function GameHeader({ timeLeft, won, spellingLastWord, muted, ins
         <button className="hud-button" disabled={spellingLastWord} onClick={onSettings} aria-haspopup="dialog" aria-label="Settings" title="Settings">
           <Icon name="settings" />
         </button>
-      </div>
-      <div className="round-actions">
-        {onBegin && (
-          <button className="hud-button begin" onClick={onBegin}>
-            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 12 12" fill="currentColor"><path d="M2 0 12 6 2 12z" /></svg>
-            Start round
-          </button>
-        )}
         {!installed && (
           <button className="hud-button install-button" disabled={spellingLastWord} onClick={onInstall} aria-haspopup="dialog" aria-label="Install Glow Words" title="Install Glow Words">
             <Icon name="install" /><span>Install</span>
